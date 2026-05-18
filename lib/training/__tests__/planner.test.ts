@@ -244,6 +244,46 @@ describe('generateTrainingPlan', () => {
     expect(plan.week_summary.training_phase).toBeTruthy()
   })
 
+  it('coaching notes reflect the finalized plan after adaptations remove a run', () => {
+    // Build phase, baseline 3 runs. Force an adaptation that converts
+    // Friday's easy run to rest — coaching notes must not claim more runs
+    // than the user actually sees in the schedule.
+    const futureDate = new Date()
+    futureDate.setDate(futureDate.getDate() + 8 * 7) // 8 weeks out = build
+    const config = mockConfig({
+      runs_per_week: 3,
+      goal_date: futureDate.toISOString().split('T')[0],
+      preferred_long_run_day: 'saturday',
+    })
+
+    const adaptations = {
+      mileageMultiplier: 0.85,
+      structureChanges: [
+        { dayIndex: 4, fromType: 'easy', toType: 'rest', reason: 'Body Battery trending down 7+ days' },
+      ],
+      paceAdjustments: [],
+      longRunAdjustment: null,
+      insights: [],
+      rulesEvaluated: 0,
+      rulesFired: 0,
+      rulesSkipped: [],
+    } as Parameters<typeof generateTrainingPlan>[3]
+
+    const plan = generateTrainingPlan(config, mockAnalysis(), 'mi', adaptations)
+
+    const actualRunDays = plan.daily_plan.filter(d => d.workout_type !== 'rest').length
+    const notes = plan.coaching_notes.join('\n')
+
+    // No note should reference a run count higher than what's in the plan
+    expect(notes).not.toMatch(/With [4-9] running days/)
+    expect(notes).not.toMatch(/4-5 runs per week/)
+
+    if (actualRunDays > 0) {
+      // The build-phase intro should reflect the actual run count
+      expect(notes).toMatch(new RegExp(`Consistency with ${actualRunDays} runs? per week`))
+    }
+  })
+
   it('recovery phase caps mileage at current weekly mileage', () => {
     const config = mockConfig({
       goal_type: 'return_from_injury',

@@ -243,11 +243,17 @@ export function generateTrainingPlan(
 
   const totalMiles = dailyPlan.reduce((sum, day) => sum + (day.distance_miles || 0), 0)
 
-  const coachingNotes = generateCoachingNotes(phase, weeksToRace, config.goal_type, recoveryAdjustment, config.race_name, effectiveRunsPerWeek)
+  // Coaching notes must reflect the finalized plan, not the planner's
+  // intermediate intent. If an adaptation converted a run to rest after
+  // run-variation added one, the notes need to match what the user sees.
+  const actualRunDays = dailyPlan.filter(d => d.workout_type !== 'rest').length
+
+  const coachingNotes = generateCoachingNotes(phase, weeksToRace, config.goal_type, recoveryAdjustment, config.race_name, actualRunDays)
   const recoveryRecommendations = generateRecoveryRecommendations(analysis, recoveryAdjustment)
 
-  // Splice run count variation note right after the phase intro
-  if (runVariation.delta !== 0 && runVariation.reason) {
+  // Splice run count variation note only if the change persisted in the
+  // finalized plan. Otherwise it contradicts the schedule the user reads.
+  if (runVariation.delta !== 0 && runVariation.reason && actualRunDays === effectiveRunsPerWeek) {
     coachingNotes.splice(1, 0, runVariation.reason)
   }
 

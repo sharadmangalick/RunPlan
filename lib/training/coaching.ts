@@ -35,7 +35,11 @@ export function generateCoachingNotes(
     notes.push(`Peak week${weeksNote}. Quality over quantity - nail your long run and tempo.`)
   } else if (phase === 'build') {
     const weeksNote = weeksToRace !== null ? `${weeksToRace} weeks until ${raceName}. ` : ''
-    notes.push(`Building phase - ${weeksNote}Consistency with 4-5 runs per week builds a strong foundation.`)
+    const runs = runsPerWeek ?? 0
+    const cadence = runs > 0
+      ? `Consistency with ${runs} run${runs === 1 ? '' : 's'} per week builds a strong foundation.`
+      : `Consistency builds a strong foundation.`
+    notes.push(`Building phase - ${weeksNote}${cadence}`)
   } else if (phase === 'taper') {
     notes.push(`Taper time for ${raceName}. Reduced volume feels weird but it's working. Trust the process.`)
   } else if (phase === 'race_week') {
