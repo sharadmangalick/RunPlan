@@ -70,6 +70,7 @@ export function generatePriorWeekRecapHtml(recap: PriorWeekRecap | null, platfor
           <tr>
             <td>
               <h2 style="color: #333; font-size: 18px; margin: 0;">Last Week's Training</h2>
+              <div style="color: #888; font-size: 12px; margin-top: 2px;">${recap.weekRange}</div>
             </td>
             ${platform === 'garmin' ? `
             <td style="text-align: right; vertical-align: middle;">

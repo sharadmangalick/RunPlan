@@ -14,15 +14,22 @@ export function getRaceName(goalType: string, goalTarget: string | null): string
   return goalTarget || RACE_NAMES[goalType] || 'Training'
 }
 
-export function getWeekDates(): { start: string; end: string } {
-  const today = new Date()
+/**
+ * Returns the Monday (local time, 00:00) of the upcoming plan week.
+ * - Sunday → tomorrow's Monday (email previews the next week)
+ * - Mon–Sat → this week's Monday
+ */
+export function getPlanWeekMonday(today: Date = new Date()): Date {
   const dayOfWeek = today.getDay()
-  const monday = new Date(today)
-  // Sunday: point to tomorrow's Monday (the upcoming week the email plans for).
-  // Mon–Sat: point to this week's Monday.
   const daysFromMonday = dayOfWeek === 0 ? -1 : dayOfWeek - 1
+  const monday = new Date(today)
   monday.setDate(today.getDate() - daysFromMonday)
+  monday.setHours(0, 0, 0, 0)
+  return monday
+}
 
+export function getWeekDates(): { start: string; end: string } {
+  const monday = getPlanWeekMonday()
   const sunday = new Date(monday)
   sunday.setDate(monday.getDate() + 6)
 
@@ -72,23 +79,38 @@ export interface PriorWeekRecap {
   totalActiveMinutes: number
   /** Average pace across runs only (formatted as M:SS). */
   avgPace: string | null
+  /** Formatted Mon–Sun range the recap covers, e.g. "May 11 – May 17". */
+  weekRange: string
 }
 
 /**
- * Build prior week recap from platform data
+ * Build prior week recap from platform data.
+ *
+ * The window is the Monday–Sunday calendar week immediately before the
+ * upcoming plan week, so the recap aligns with the same mental model as
+ * the plan itself. (The internal adaptation rules still use a rolling
+ * 7-day window — that's a trend signal, not a user-facing label.)
  */
-export function buildPriorWeekRecap(platformData: AllPlatformData | null): PriorWeekRecap | null {
+export function buildPriorWeekRecap(platformData: AllPlatformData | null, today: Date = new Date()): PriorWeekRecap | null {
   if (!platformData || !platformData.activities || platformData.activities.length === 0) {
     return null
   }
 
   const activities = platformData.activities
 
-  // Get last 7 days of activities
-  const oneWeekAgo = new Date()
-  oneWeekAgo.setDate(oneWeekAgo.getDate() - 7)
+  const planWeekMonday = getPlanWeekMonday(today)
+  const priorWeekMonday = new Date(planWeekMonday)
+  priorWeekMonday.setDate(planWeekMonday.getDate() - 7)
+  const priorWeekSunday = new Date(planWeekMonday)
+  priorWeekSunday.setDate(planWeekMonday.getDate() - 1)
 
-  const lastWeekActivities = activities.filter(a => new Date(a.date) >= oneWeekAgo)
+  const lastWeekActivities = activities.filter(a => {
+    const d = new Date(a.date)
+    return d >= priorWeekMonday && d < planWeekMonday
+  })
+
+  const formatDay = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const weekRange = `${formatDay(priorWeekMonday)} – ${formatDay(priorWeekSunday)}`
 
   if (lastWeekActivities.length === 0) {
     return null
@@ -150,6 +172,7 @@ export function buildPriorWeekRecap(platformData: AllPlatformData | null): Prior
     longestRun,
     totalActiveMinutes,
     avgPace,
+    weekRange,
   }
 }
 
