@@ -1,5 +1,7 @@
 # RunPlan.fun Development Guidelines
 
+> **Note for agents:** This file is auto-loaded by Claude Code. The canonical version lives in `AGENTS.md` (read by Copilot CLI, Aider, Cursor, and other AGENTS-aware tools). When updating one, update the other so they don't drift.
+
 ## Project Overview
 
 **RunPlan** is a personalized running coach that connects to Garmin Connect or Strava, analyzes training and recovery data, and delivers customized weekly training plans via email.
@@ -85,6 +87,7 @@ This ensures future sessions always have accurate context. Small, incremental up
 - Server: `/lib/supabase-server.ts` | Client: `/lib/supabase-browser.ts` | API: `/lib/supabase.ts`
 - Table naming: snake_case, UUIDs for PKs, `created_at`/`updated_at` timestamps
 - Key tables: `user_profiles`, `platform_connections`, `training_configs`
+- **New tables (from Oct 30, 2026) require explicit GRANTs** — Supabase no longer auto-exposes `public` schema tables to the Data API. Every new-table migration must include `GRANT SELECT, INSERT, UPDATE, DELETE ON public.<table> TO authenticated, service_role;` (and `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;` if using sequences) in addition to the usual RLS policies, or supabase-js / PostgREST won't see the table.
 
 ### Styling
 - Tailwind CSS, mobile-first (60%+ traffic is mobile)
