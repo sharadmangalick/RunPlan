@@ -572,18 +572,19 @@ export function computeAdaptations(
   }
 
   // ═══ Data Quality Insight ═══
-  // Only count rules skipped due to missing health/device data, not rules
-  // skipped for structural reasons (wrong phase, not enough runs, no goal pace).
+  // Only count rules skipped due to missing watch-worn health data. Rules that
+  // skip for other reasons (manual RPE input, phase, run count, goal pace) are
+  // excluded — telling the user to wear their watch wouldn't fix those.
   const healthDataRules = [
     'rule_1_rhr_elevated', 'rule_2_body_battery_low', 'rule_3_poor_sleep',
     'rule_5_extra_rest_declining', 'rule_6_no_intervals_sleep_deprived',
-    'rule_7_rpe_fatigue_swap', 'rule_11_eve_of_data', 'rule_14_vo2max_improving',
+    'rule_14_vo2max_improving',
   ]
   const healthSkipped = result.rulesSkipped.filter(r => healthDataRules.includes(r))
 
   if (healthSkipped.length > 0) {
     const ruleWord = healthSkipped.length === 1 ? 'rule' : 'rules'
-    let message: string
+    let message: string | null = null
     if (platform === 'strava') {
       message = `${healthSkipped.length} adaptation ${ruleWord} skipped — Strava doesn't provide sleep or body battery data. Connect a Garmin device for full personalization.`
     } else {
@@ -592,15 +593,20 @@ export function computeAdaptations(
       if (!analysis.body_battery.available) missing.push('body battery')
       if (!analysis.sleep.available) missing.push('sleep')
       if (!analysis.vo2max.available) missing.push('VO2 max')
-      const missingClause = missing.length > 0 ? ` (${missing.join(', ')})` : ''
-      message = `${healthSkipped.length} adaptation ${ruleWord} skipped due to incomplete health data${missingClause}. Wear your Garmin watch consistently — including overnight — and let it sync for full personalization.`
+      // Only show the wear-your-watch notice when we can name what's missing.
+      // Otherwise the message is misleading — the user is wearing their watch.
+      if (missing.length > 0) {
+        message = `${healthSkipped.length} adaptation ${ruleWord} skipped due to incomplete health data (${missing.join(', ')}). Wear your Garmin watch consistently — including overnight — and let it sync for full personalization.`
+      }
     }
-    result.insights.push({
-      category: 'data_quality',
-      severity: 'info',
-      message,
-      source: 'data_quality_notice',
-    })
+    if (message) {
+      result.insights.push({
+        category: 'data_quality',
+        severity: 'info',
+        message,
+        source: 'data_quality_notice',
+      })
+    }
   }
 
   return result
