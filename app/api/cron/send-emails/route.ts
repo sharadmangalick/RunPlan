@@ -127,17 +127,38 @@ export async function POST(request: NextRequest) {
     const results = {
       sent: 0,
       failed: 0,
+      skipped: 0,
       errors: [] as string[],
     }
 
+    // Deduplication: check which users already received an email in the last 23 hours
+    const twentyThreeHoursAgo = new Date(Date.now() - 23 * 60 * 60 * 1000).toISOString()
+    const { data: recentEmails } = await (supabase as any)
+      .from('email_history')
+      .select('user_id')
+      .in('user_id', userIds)
+      .eq('status', 'sent')
+      .gte('created_at', twentyThreeHoursAgo)
+
+    const alreadySentUserIds = new Set(
+      (recentEmails || []).map((e: any) => e.user_id)
+    )
+
     // Process each user
-    console.log(`Processing ${usersToEmail.length} users for email`)
+    console.log(`Processing ${usersToEmail.length} users for email (${alreadySentUserIds.size} already sent recently)`)
 
     for (const userData of usersToEmail) {
       try {
         const config = userData as TrainingConfig & { user_profiles: UserProfile; platform_connections: PlatformConnection[] }
         const profile = config.user_profiles
         const connections = config.platform_connections
+
+        // Skip if this user already received an email recently (deduplication)
+        if (alreadySentUserIds.has(profile.id)) {
+          console.log(`Skipping ${profile.email} — already sent within last 23 hours`)
+          results.skipped++
+          continue
+        }
 
         console.log(`Processing user: ${profile.email}, connections: ${connections.length}`)
 
