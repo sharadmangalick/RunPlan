@@ -210,7 +210,11 @@ export async function POST(request: NextRequest) {
         if (isDataStale(platformData.activities)) {
           console.log(`Data is stale for ${profile.email} — sending resync email`)
           const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'
-          const resyncHtml = generateResyncEmailHtml(profile, connection.platform as 'garmin' | 'strava', `${appUrl}/dashboard`)
+          // Determine which platforms are stale (user may have multiple connections)
+          const stalePlatforms = connections
+            .map(c => c.platform as 'garmin' | 'strava')
+            .filter((v, i, a) => a.indexOf(v) === i) // dedupe
+          const resyncHtml = generateResyncEmailHtml(profile, stalePlatforms, `${appUrl}/dashboard`)
           const resyncSubject = generateResyncEmailSubject()
 
           const { error: sendError } = await getResend().emails.send({

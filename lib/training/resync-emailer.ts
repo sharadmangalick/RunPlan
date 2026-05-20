@@ -34,18 +34,28 @@ export function isDataStale(activities: Activity[]): boolean {
  */
 export function generateResyncEmailHtml(
   user: UserProfile,
-  platform: 'garmin' | 'strava',
+  platforms: ('garmin' | 'strava')[],
   dashboardUrl: string
 ): string {
-  const platformName = platform === 'garmin' ? 'Garmin Connect' : 'Strava'
   const firstName = user.name?.split(' ')[0] || 'there'
+
+  // Build platform-specific copy
+  const platformNames = platforms.map(p => p === 'garmin' ? 'Garmin Connect' : 'Strava')
+  const platformLabel = platformNames.length === 2
+    ? 'Garmin Connect and Strava'
+    : platformNames[0]
+  const accountWord = platformNames.length === 2 ? 'accounts' : 'account'
+  const connectionWord = platformNames.length === 2 ? 'connections need' : 'connection needs'
+  const ctaLabel = platformNames.length === 2
+    ? 'Reconnect Your Accounts'
+    : `Reconnect ${platformNames[0]}`
 
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reconnect Your ${platformName} Account</title>
+  <title>Reconnect Your ${platformLabel} ${accountWord}</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #f7f7f7; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f7f7f7; padding: 32px 16px;">
@@ -65,17 +75,17 @@ export function generateResyncEmailHtml(
                 Hey ${firstName},
               </p>
               <p style="font-size: 16px; color: #374151; line-height: 1.6; margin: 0 0 16px;">
-                We haven't received any new activity data from your ${platformName} account in over 2 weeks. Without recent data, your training plans won't reflect your actual fitness.
+                We haven't received any new activity data from your ${platformLabel} ${accountWord} in over 2 weeks. Without recent data, your training plans won't reflect your actual fitness.
               </p>
               <p style="font-size: 16px; color: #374151; line-height: 1.6; margin: 0 0 24px;">
-                This usually happens when your ${platformName} connection needs to be refreshed. It only takes a moment to fix:
+                This usually happens when your ${platformLabel} ${connectionWord} to be refreshed. It only takes a moment to fix:
               </p>
               <!-- CTA Button -->
               <table width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td align="center" style="padding: 8px 0 24px;">
                     <a href="${dashboardUrl}" style="display: inline-block; background: linear-gradient(135deg, #f97316, #ef4444); color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 600; padding: 14px 32px; border-radius: 8px;">
-                      Reconnect ${platformName} →
+                      ${ctaLabel} →
                     </a>
                   </td>
                 </tr>
