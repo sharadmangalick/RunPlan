@@ -10,45 +10,42 @@ Last Updated: 2026-03-03
 
 ### 1. Social Authentication (Apple + Google OAuth)
 
-**Status**: Complete implementation plan exists, explicitly deferred by user
+**Status**: Google ✅ COMPLETED (2026-05-20). Apple ready to implement — requires Apple Developer Portal setup first.
 
-**Description**: Add Apple and Google sign-in options using Supabase Auth's built-in OAuth providers. This removes the primary signup friction barrier by reducing signup time from ~2 minutes to ~15 seconds.
+**Google OAuth**: Implemented. "Continue with Google" button on login/signup pages, `/auth/callback` route handles the redirect. Configured in Supabase + Google Cloud Console.
 
-**Why It Matters**:
-- Removes #1 conversion barrier (form friction)
-- Critical for mobile users (60%+ of traffic)
-- Leverages trust transfer from established platforms
-- Expected 50-70% increase in signup completion rate
+**Apple Sign In — Setup Steps**:
 
-**Context**:
-- Full implementation plan exists in `/Users/sharadmangalick/.claude/plans/scalable-meandering-reddy.md`
-- User initially requested this, then decided to focus on landing page improvements first
-- Apple Developer Account is available
-- Supabase already configured for auth
+1. **Apple Developer Portal** (developer.apple.com):
+   - Create a **Services ID** (Identifiers → + → Services IDs)
+     - Identifier: `com.runplan.web` (or similar)
+     - Enable "Sign In with Apple", configure:
+       - Web Domain: `runplan.fun`
+       - Return URL: `https://fkcctymwjponbemwwenw.supabase.co/auth/v1/callback`
+   - Create a **Key** (Keys → +)
+     - Name: "Supabase Apple Sign In"
+     - Enable "Sign in with Apple"
+     - Register and **download the `.p8` file** (one-time download!)
+   - Note these values:
+     - **Key ID** (shown after creating the key)
+     - **Team ID** (top-right of Apple Developer account)
+     - **Services ID** (`com.runplan.web`)
+     - **Private Key** (contents of `.p8` file)
 
-**Expected Impact**: High (50-70% increase in signup conversions)
+2. **Supabase Dashboard**:
+   - Authentication → Providers → Apple
+   - Fill in: Services ID, Key ID, Team ID, paste `.p8` private key contents
+   - Save
 
-**Files to Create**:
-- `/components/AuthProviderButton.tsx`
-- `/app/api/auth/callback/route.ts`
+3. **Code changes** (minimal — same pattern as Google):
+   - Add "Continue with Apple" button to login/signup pages
+   - Uses: `supabase.auth.signInWithOAuth({ provider: 'apple', options: { redirectTo: '...' } })`
+   - No new routes needed — reuses existing `/auth/callback`
 
-**Files to Modify**:
-- `/app/signup/page.tsx`
-- `/app/login/page.tsx`
-- `/lib/supabase-browser.ts`
-- `/components/GoogleAnalytics.tsx`
-
-**Dependencies**:
-- Apple Developer Account access (confirmed available)
-- Google Cloud Console project setup
-- Supabase OAuth provider configuration
-
-**Testing Requirements**:
-- iOS Safari (required for Apple approval)
-- Android Chrome
-- Desktop browsers
-- "Hide My Email" scenario
-- Error handling (user denies permission)
+**Important notes**:
+- Apple Sign In does NOT work on localhost — must test on deployed Vercel URL
+- Required for any future iOS app (App Store mandates Apple Sign In if you offer social login)
+- Apple may provide "Hide My Email" relay addresses — handle gracefully
 
 ---
 
