@@ -216,6 +216,42 @@ Last Updated: 2026-03-03
 
 ---
 
+### 20. iOS App with Apple Health / HealthKit Integration
+
+**Status**: Idea / prototype candidate
+
+**Source**: User idea (2026-05-20)
+
+**Description**: Build a minimal iPhone native app that connects to Apple Health (HealthKit) to pull workout, HR, sleep, resting HR, HRV, and other health data — then syncs normalized data to RunPlan.fun. Most useful Apple Watch data ends up in Apple Health on the iPhone anyway, so this unlocks the Apple Watch user base without needing a watchOS app.
+
+**Why It Matters**:
+- Apple Watch is the most popular fitness wearable — opens a huge new user segment
+- HealthKit provides workouts, distance, HR, calories, sleep, resting HR, HRV (depending on permissions)
+- No Garmin/Strava account needed — reduces signup friction for Apple-only users
+- Could also surface existing RunPlan.fun features (plan view, insights) in-app without making it complex
+
+**Design Principles**:
+- Keep it minimal — the app is primarily a data bridge, not a full training platform
+- Consider embedding the existing web dashboard via WebView for plan/insights display
+- Avoid duplicating backend logic in native code
+- Normalize HealthKit data to match existing `AllPlatformData` interface for seamless integration
+
+**Key HealthKit Data Available**:
+- `HKWorkoutType` — workouts with distance, duration, HR zones
+- `HKQuantityType.restingHeartRate` — resting HR
+- `HKQuantityType.heartRateVariabilitySDNN` — HRV
+- `HKCategoryType.sleepAnalysis` — sleep stages and duration
+- `HKQuantityType.stepCount` — daily steps
+- `HKQuantityType.vo2Max` — estimated VO2 max
+
+**Expected Impact**: High (unlocks Apple Watch users, largest wearable market segment)
+
+**Effort**: Large (new native app, HealthKit permissions, data sync API, App Store submission)
+
+**Next Step**: Prototype a minimal Swift/SwiftUI app that requests HealthKit permissions, pulls last 7 days of workouts + sleep, and POSTs to a new `/api/healthkit-sync` endpoint
+
+---
+
 ## 🟢 Low Priority - Nice to Have
 
 ### 17. Non-Negotiable Workouts / Plan Adaptation
