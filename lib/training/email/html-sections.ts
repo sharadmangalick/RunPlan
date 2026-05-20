@@ -186,10 +186,13 @@ export function generatePlanExplanationHtml(explanation: PlanExplanation, totalM
 }
 
 /**
- * Generate HTML for training insights section
+ * Generate HTML for combined Coach's Corner section (insights + coaching notes)
  */
-export function generateInsightsHtml(insights: TrainingInsight[]): string {
-  if (!insights || insights.length === 0) return ''
+export function generateCoachCornerHtml(insights: TrainingInsight[], coachingNotes: string[]): string {
+  const hasInsights = insights && insights.length > 0
+  const hasNotes = coachingNotes && coachingNotes.length > 0
+
+  if (!hasInsights && !hasNotes) return ''
 
   const toneColors: Record<string, string> = {
     kudos: '#28a745',
@@ -198,7 +201,7 @@ export function generateInsightsHtml(insights: TrainingInsight[]): string {
     warning: '#dc3545',
   }
 
-  const insightCards = insights.map(insight => {
+  const insightCards = hasInsights ? insights.map(insight => {
     const borderColor = toneColors[insight.tone] || '#667eea'
     return `
       <tr>
@@ -218,19 +221,36 @@ export function generateInsightsHtml(insights: TrainingInsight[]): string {
         </td>
       </tr>
     `
-  }).join('')
+  }).join('') : ''
+
+  const notesHtml = hasNotes ? coachingNotes.map(note => `
+    <tr>
+      <td style="padding: 6px 0;">
+        <table width="100%" cellpadding="0" cellspacing="0" style="border-left: 4px solid #667eea; padding-left: 12px;">
+          <tr>
+            <td>
+              <div style="font-size: 14px; color: #444; line-height: 1.5;">
+                💬 ${note}
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  `).join('') : ''
 
   return `
     <tr>
-      <td style="padding: 24px;">
+      <td style="padding: 0 24px 24px 24px;">
         <table width="100%" cellpadding="0" cellspacing="0" style="background: linear-gradient(135deg, #f8f9ff 0%, #fff5f5 100%); border-radius: 12px; overflow: hidden;">
           <tr>
             <td style="padding: 20px;">
               <div style="font-size: 18px; font-weight: 700; color: #333; margin-bottom: 16px;">
-                📊 Your Training Insights
+                🏃 Coach's Corner
               </div>
               <table width="100%" cellpadding="0" cellspacing="0">
                 ${insightCards}
+                ${notesHtml}
               </table>
             </td>
           </tr>

@@ -14,7 +14,7 @@ import type { AllPlatformData, DistanceUnit } from '../platforms/interface'
 import { displayDistance, distanceLabel, distanceLabelShort, paceLabel } from '../platforms/interface'
 import { buildHealthSnapshot, determineRecoveryStatus } from './email/health-snapshot'
 import { getRaceName, getWeekDates, calculateWeeksUntilRace, buildPriorWeekRecap, buildPlanExplanation } from './email/week-context'
-import { generatePriorWeekRecapHtml, generatePlanExplanationHtml, generateInsightsHtml } from './email/html-sections'
+import { generatePriorWeekRecapHtml, generatePlanExplanationHtml, generateCoachCornerHtml } from './email/html-sections'
 
 /**
  * Generate HTML email content
@@ -84,25 +84,8 @@ export function generateEmailHtml(
     </tr>
   `).join('')
 
-  // Generate coaching notes HTML
-  const coachingNotesHtml = plan.coaching_notes.length > 0 ? `
-    <tr>
-      <td style="padding: 0 24px 24px 24px;">
-        <h2 style="color: #333; font-size: 18px; margin: 0 0 16px 0; padding-bottom: 8px; border-bottom: 2px solid #eee;">
-          Coach's Notes
-        </h2>
-        <table width="100%" cellpadding="0" cellspacing="0">
-          ${plan.coaching_notes.map(note => `
-            <tr>
-              <td style="padding: 8px 0; padding-left: 16px; border-left: 3px solid #667eea; margin-bottom: 8px;">
-                <span style="color: #444; font-size: 14px;">${note}</span>
-              </td>
-            </tr>
-          `).join('')}
-        </table>
-      </td>
-    </tr>
-  ` : ''
+  // Generate combined coach's corner HTML (insights + coaching notes)
+  const coachCornerHtml = generateCoachCornerHtml(trainingInsights || [], plan.coaching_notes)
 
   // Generate recovery recommendations HTML
   const recoveryRecsHtml = plan.recovery_recommendations.length > 0 ? `
@@ -218,9 +201,6 @@ export function generateEmailHtml(
           </tr>
           ` : ''}
 
-          <!-- Training Insights -->
-          ${generateInsightsHtml(trainingInsights || [])}
-
           <!-- Week Summary -->
           <tr>
             <td style="padding: 0 24px;">
@@ -290,7 +270,7 @@ export function generateEmailHtml(
             </td>
           </tr>
           ` : ''}
-          ${coachingNotesHtml}
+          ${coachCornerHtml}
           ${recoveryRecsHtml}
           ${updateGoalsHtml}
 
