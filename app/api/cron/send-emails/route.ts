@@ -8,6 +8,7 @@ import { analyzeTrainingData } from '@/lib/training/analyzer'
 import { generateTrainingPlan } from '@/lib/training/planner'
 import { computeAdaptations } from '@/lib/training/adaptations'
 import { generateEmailHtml, generateEmailSubject } from '@/lib/training/emailer'
+import { isDataStale, generateResyncEmailHtml, generateResyncEmailSubject } from '@/lib/training/resync-emailer'
 import { generateTrainingInsights } from '@/lib/training/insights'
 import { calculateUpdatedBaseline } from '@/lib/training/mileage-calculator'
 import { Resend } from 'resend'
@@ -204,6 +205,35 @@ export async function POST(request: NextRequest) {
           platformData = await adapter.getAllData(tokens, 30)  // 30 days for rolling baseline
         }
         console.log(`Fetched platform data: ${platformData.activities.length} activities, ${platformData.sleep.length} sleep days, ${platformData.dailySummaries.length} daily summaries`)
+
+        // Check if data is stale — send resync email instead of a plan
+        if (isDataStale(platformData.activities)) {
+          console.log(`Data is stale for ${profile.email} — sending resync email`)
+          const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'
+          const resyncHtml = generateResyncEmailHtml(profile, connection.platform as 'garmin' | 'strava', `${appUrl}/dashboard`)
+          const resyncSubject = generateResyncEmailSubject()
+
+          const { error: sendError } = await getResend().emails.send({
+            from: 'RunPlan <noreply@runplan.fun>',
+            to: profile.email,
+            subject: resyncSubject,
+            html: resyncHtml,
+          })
+
+          if (sendError) {
+            throw new Error(`Resync email send error: ${sendError.message}`)
+          }
+
+          await (supabase as any).from('email_history').insert({
+            user_id: profile.id,
+            platform: connection.platform,
+            status: 'sent',
+            error_message: 'resync_prompt',
+          })
+
+          results.sent++
+          continue
+        }
 
         // Calculate updated baseline from actual training history
         const baselineUpdate = calculateUpdatedBaseline(platformData.activities, config.current_weekly_mileage)
