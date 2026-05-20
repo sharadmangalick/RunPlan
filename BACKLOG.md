@@ -140,6 +140,33 @@ Last Updated: 2026-03-03
 
 **Next Step**: Prototype a minimal Swift/SwiftUI app that requests HealthKit permissions, pulls last 7 days of workouts + sleep, and POSTs to a new `/api/healthkit-sync` endpoint
 
+**MVP Spec (Minimal Viable App)**:
+
+1. **Today Tab**
+   - Today's planned workout
+   - Simple "Do / Modify / Skip" recommendation
+   - Last workout recap
+   - "You're on track / take it easy" coach note
+
+2. **Apple Health Connection**
+   - Import Apple Watch workouts
+   - Show last synced workout
+   - Show which Health permissions are enabled/missing
+
+3. **Weekly Coach Note**
+   - "What happened last week"
+   - "What changed in your plan"
+   - "One thing to watch"
+
+4. **Plan View**
+   - 7-day schedule
+   - Tap a workout to see purpose, duration, and effort
+
+5. **Post-Workout Feedback**
+   - RPE (rate of perceived exertion)
+   - "How did this feel?"
+   - Optional fatigue/soreness note
+
 ---
 
 ## 🟡 Medium Priority - Quick Wins
