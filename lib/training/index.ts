@@ -24,3 +24,6 @@ export {
   generateEmailSubject,
   generatePreviewText,
 } from './emailer'
+
+export { generateTrainingInsights } from './insights'
+export type { TrainingInsight, InsightGeneratorInput } from './insights'

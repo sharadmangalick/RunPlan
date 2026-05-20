@@ -69,12 +69,14 @@ This ensures future sessions always have accurate context. Small, incremental up
   - `mileage-utils.ts` — Long run cap logic (`capLongRun()`)
   - `analyzer.ts` — Health data analysis (RHR, sleep, stress, body battery)
   - `adaptations.ts` — Recovery-based plan adjustments
+  - `insights.ts` — Training insights engine: pace/volume trends, consistency streaks, plan compliance, Garmin health insights
   - `emailer.ts` — Weekly email generation (orchestrator, imports from `email/`)
   - `email/health-snapshot.ts` — Health metric snapshot builder
   - `email/week-context.ts` — Date helpers, prior week recap, plan explanation
-  - `email/html-sections.ts` — HTML generators for recap and explanation sections
+  - `email/html-sections.ts` — HTML generators for recap, explanation, and insights sections
   - `first-week-emailer.ts` — First week onboarding email
   - `__tests__/planner.test.ts` — Unit tests (vitest)
+  - `__tests__/insights.test.ts` — Insights engine tests
 - `/lib/encryption.ts` — AES-256 encrypt/decrypt for OAuth tokens
 - `/components/` — React components (most are `'use client'`)
 - `/app/api/` — API routes (Next.js App Router)
@@ -86,7 +88,7 @@ This ensures future sessions always have accurate context. Small, incremental up
 - RLS enabled on all tables
 - Server: `/lib/supabase-server.ts` | Client: `/lib/supabase-browser.ts` | API: `/lib/supabase.ts`
 - Table naming: snake_case, UUIDs for PKs, `created_at`/`updated_at` timestamps
-- Key tables: `user_profiles`, `platform_connections`, `training_configs`
+- Key tables: `user_profiles`, `platform_connections`, `training_configs`, `plan_history`
 - **New tables (from Oct 30, 2026) require explicit GRANTs** — Supabase no longer auto-exposes `public` schema tables to the Data API. Every new-table migration must include `GRANT SELECT, INSERT, UPDATE, DELETE ON public.<table> TO authenticated, service_role;` (and `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;` if using sequences) in addition to the usual RLS policies, or supabase-js / PostgREST won't see the table.
 
 ### Styling

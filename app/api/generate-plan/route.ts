@@ -236,6 +236,26 @@ export async function POST(request: NextRequest) {
         })
     }
 
+    // Store plan in history for compliance tracking
+    {
+      const today = new Date()
+      const day = today.getDay()
+      const diff = today.getDate() - day + (day === 0 ? -6 : 1)
+      const weekStart = new Date(today)
+      weekStart.setDate(today.getDate() - (day === 0 ? 6 : day - 1))
+      weekStart.setHours(0, 0, 0, 0)
+
+      await (adminClient as any)
+        .from('plan_history')
+        .upsert({
+          user_id: user.id,
+          week_start_date: weekStart.toISOString().split('T')[0],
+          plan_json: plan,
+        }, {
+          onConflict: 'user_id,week_start_date'
+        })
+    }
+
     const response: GeneratedPlanResponse = {
       plan,
       analysis,

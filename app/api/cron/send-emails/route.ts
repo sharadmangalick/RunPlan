@@ -8,6 +8,7 @@ import { analyzeTrainingData } from '@/lib/training/analyzer'
 import { generateTrainingPlan } from '@/lib/training/planner'
 import { computeAdaptations } from '@/lib/training/adaptations'
 import { generateEmailHtml, generateEmailSubject } from '@/lib/training/emailer'
+import { generateTrainingInsights } from '@/lib/training/insights'
 import { calculateUpdatedBaseline } from '@/lib/training/mileage-calculator'
 import { Resend } from 'resend'
 import type { GarminOAuthTokens, StravaTokens, AllPlatformData } from '@/lib/platforms/interface'
@@ -243,10 +244,42 @@ export async function POST(request: NextRequest) {
         // Generate training plan (with updated baseline and adaptations)
         const plan = generateTrainingPlan(config, analysis, distanceUnit, adaptations)
 
+        // Fetch prior week's plan for compliance insights
+        let priorWeekPlan = null
+        try {
+          const lastMonday = new Date()
+          const dayOfWeek = lastMonday.getDay()
+          const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
+          lastMonday.setDate(lastMonday.getDate() + mondayOffset - 7)
+          const weekStartDate = lastMonday.toISOString().split('T')[0]
+
+          const { data: planHistory } = await (supabase as any)
+            .from('plan_history')
+            .select('plan_json')
+            .eq('user_id', profile.id)
+            .eq('week_start_date', weekStartDate)
+            .single()
+
+          if (planHistory?.plan_json) {
+            priorWeekPlan = planHistory.plan_json
+          }
+        } catch {
+          // plan_history may not exist yet or no prior plan — that's fine
+        }
+
+        // Generate training insights
+        const trainingInsights = generateTrainingInsights({
+          platformData,
+          analysis,
+          priorWeekPlan,
+          platform: connection.platform as 'garmin' | 'strava',
+          unit: distanceUnit,
+        })
+
         // Generate email
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'
         const goalsUrl = `${appUrl}/dashboard`
-        const emailHtml = generateEmailHtml(profile, config, analysis, plan, platformData, goalsUrl, connection.platform as 'garmin' | 'strava', distanceUnit, adaptations.insights)
+        const emailHtml = generateEmailHtml(profile, config, analysis, plan, platformData, goalsUrl, connection.platform as 'garmin' | 'strava', distanceUnit, adaptations.insights, trainingInsights)
         const emailSubject = generateEmailSubject(config)
 
         // Send email via Resend

@@ -8,12 +8,13 @@
 import type { TrainingPlan } from './planner'
 import type { AnalysisResults } from './analyzer'
 import type { Insight } from './adaptations'
+import type { TrainingInsight } from './insights'
 import type { TrainingConfig, UserProfile } from '../database.types'
 import type { AllPlatformData, DistanceUnit } from '../platforms/interface'
 import { displayDistance, distanceLabel, distanceLabelShort, paceLabel } from '../platforms/interface'
 import { buildHealthSnapshot, determineRecoveryStatus } from './email/health-snapshot'
 import { getRaceName, getWeekDates, calculateWeeksUntilRace, buildPriorWeekRecap, buildPlanExplanation } from './email/week-context'
-import { generatePriorWeekRecapHtml, generatePlanExplanationHtml } from './email/html-sections'
+import { generatePriorWeekRecapHtml, generatePlanExplanationHtml, generateInsightsHtml } from './email/html-sections'
 
 /**
  * Generate HTML email content
@@ -27,7 +28,8 @@ export function generateEmailHtml(
   goalsUpdateUrl?: string,
   platform?: 'garmin' | 'strava',
   distanceUnit: DistanceUnit = 'mi',
-  insights?: Insight[]
+  insights?: Insight[],
+  trainingInsights?: TrainingInsight[]
 ): string {
   const week = getWeekDates()
   const weeksToRace = calculateWeeksUntilRace(config.goal_date)
@@ -215,6 +217,9 @@ export function generateEmailHtml(
             </td>
           </tr>
           ` : ''}
+
+          <!-- Training Insights -->
+          ${generateInsightsHtml(trainingInsights || [])}
 
           <!-- Week Summary -->
           <tr>
