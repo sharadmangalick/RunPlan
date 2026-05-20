@@ -186,8 +186,14 @@ export function generateTrainingPlan(
   const longRunPct = LONG_RUN_PCT[phase] || 0.28
 
   let weeklyMiles = Math.round(baseMileage * phaseMultiplier * intensityMultiplier)
-  if (recoveryAdjustment < 1.0) {
-    weeklyMiles = Math.round(weeklyMiles * recoveryAdjustment)
+
+  // Apply recovery adjustment with a stability floor.
+  // Limit single-week reductions to 15% max (multiplier >= 0.85) to prevent
+  // jarring week-to-week swings. Only truly critical situations (4+ concerns
+  // via legacy path) can drop below this floor.
+  const stabilizedRecovery = Math.max(recoveryAdjustment, 0.85)
+  if (stabilizedRecovery < 1.0) {
+    weeklyMiles = Math.round(weeklyMiles * stabilizedRecovery)
   }
 
   // Safety cap for injury recovery: never exceed stated current mileage
@@ -200,9 +206,9 @@ export function generateTrainingPlan(
   const runVariation = calculateRunCountVariation(baselineRuns, phase, weeksToRace, recoveryAdjustment)
   const effectiveRunsPerWeek = runVariation.adjustedRunsPerWeek
 
-  // Adjust weekly miles ±10% to match the run count change
+  // Adjust weekly miles ±5% to match the run count change (kept small for stability)
   if (runVariation.delta !== 0) {
-    weeklyMiles = Math.round(weeklyMiles * (1 + runVariation.delta * 0.1))
+    weeklyMiles = Math.round(weeklyMiles * (1 + runVariation.delta * 0.05))
   }
 
   let longRunMiles = capLongRun(

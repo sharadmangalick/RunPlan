@@ -6,11 +6,13 @@
  */
 
 // Run count variation cycles by phase (4-week repeating pattern)
+// Kept conservative to avoid week-to-week plan instability.
+// Most weeks stay at baseline; variation is the exception, not the norm.
 export const RUN_COUNT_CYCLES: Record<string, number[]> = {
-  base: [0, 0, 1, 0],
-  build: [0, 1, 0, 1],
-  peak: [1, 0, 1, 0],
-  maintenance: [0, 1, 0, -1],
+  base: [0, 0, 0, 0],         // base: stay consistent, build habits
+  build: [0, 0, 0, 1],        // build: occasional extra run every 4th week
+  peak: [0, 0, 1, 0],         // peak: one higher week per cycle
+  maintenance: [0, 0, 0, 0],  // maintenance: stability is the goal
 }
 
 export interface RunCountVariation {
