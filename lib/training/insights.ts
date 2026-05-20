@@ -104,6 +104,10 @@ function computePaceTrend(activities: Activity[], unit: DistanceUnit): TrainingI
   if (Math.abs(diffSeconds) < 5) return null // Not meaningful
 
   const paceUnit = unit === 'km' ? '/km' : '/mi'
+  // Convert min/mile to min/km if needed (1 mile = 1.60934 km)
+  const conversionFactor = unit === 'km' ? 1 / 1.60934 : 1
+  const recentDisplay = formatPaceMinutes(recentPace * conversionFactor)
+  const olderDisplay = formatPaceMinutes(olderPace * conversionFactor)
 
   if (diffSeconds > 0) {
     return {
@@ -111,7 +115,7 @@ function computePaceTrend(activities: Activity[], unit: DistanceUnit): TrainingI
       tone: 'kudos',
       emoji: '⚡',
       title: 'Pace Improving',
-      message: `Your average pace improved by ${diffSeconds}s${paceUnit} over the last 4 weeks. The consistency is paying off!`,
+      message: `Your average easy pace improved from ${olderDisplay}${paceUnit} to ${recentDisplay}${paceUnit} over the last 4 weeks. The consistency is paying off!`,
     }
   } else {
     return {
@@ -119,7 +123,7 @@ function computePaceTrend(activities: Activity[], unit: DistanceUnit): TrainingI
       tone: 'neutral',
       emoji: '📊',
       title: 'Pace Trend',
-      message: `Your average pace is ${Math.abs(diffSeconds)}s${paceUnit} slower than 2 weeks ago. This is normal during volume-building phases.`,
+      message: `Your average easy pace shifted from ${olderDisplay}${paceUnit} to ${recentDisplay}${paceUnit} over the last 4 weeks. This is normal during volume-building phases.`,
     }
   }
 }
