@@ -50,7 +50,11 @@ export async function POST(request: NextRequest) {
 
     if (isManualTrigger) {
       const body = await request.json().catch(() => ({}))
-      specificUserId = body.user_id
+      specificUserId = body.user_id || null
+      // If no user_id specified, skip the day filter entirely (send to all active users)
+      if (!specificUserId && body.send_all) {
+        specificUserId = '__all__'
+      }
     } else {
       // Verify cron secret for automated calls
       if (!verifyCronSecret(request)) {
@@ -71,11 +75,12 @@ export async function POST(request: NextRequest) {
       `)
       .eq('email_enabled', true)
 
-    if (specificUserId) {
+    if (specificUserId && specificUserId !== '__all__') {
       configQuery = configQuery.eq('user_id', specificUserId)
-    } else {
+    } else if (!specificUserId) {
       configQuery = configQuery.eq('email_day', currentDay)
     }
+    // If specificUserId === '__all__', no day filter is applied
 
     const { data: configsWithProfiles, error: configError } = await configQuery as { data: any[] | null; error: any }
 
