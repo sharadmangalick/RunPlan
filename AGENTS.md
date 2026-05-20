@@ -1,6 +1,6 @@
 # RunPlan.fun Development Guidelines
 
-> **Note for agents:** This file is the canonical project guidance (read by Copilot CLI, Aider, Cursor, and other AGENTS-aware tools). `CLAUDE.md` is a duplicate kept in sync only because Claude Code auto-loads it by name. When updating one, update the other so they don't drift.
+> **Note for agents:** This file is the single source of truth for all AI coding tools (Copilot CLI, Claude Code, Aider, Cursor, etc.). `CLAUDE.md` is a thin pointer that redirects Claude Code here.
 
 ## Project Overview
 
@@ -29,15 +29,15 @@ The user has explicitly requested: *"I have a bad memory, so I would want you to
 
 **Skip backlog check only for:** bug fixes, emergencies, documentation, security patches.
 
-### Keeping CLAUDE.md Current
+### Keeping AGENTS.md Current
 
-**REQUIRED:** When reviewing or modifying the codebase, always check whether `CLAUDE.md` needs updating. Update it whenever:
+**REQUIRED:** When reviewing or modifying the codebase, always check whether `AGENTS.md` needs updating. Update it whenever:
 - New files, directories, or modules are added or renamed
 - Architecture patterns change (new adapters, new data flow, etc.)
 - Key functions are added, removed, or significantly refactored
 - Database tables or schemas change
 - New conventions or tooling are adopted
-- Information in CLAUDE.md has become stale or inaccurate
+- Information in AGENTS.md has become stale or inaccurate
 
 This ensures future sessions always have accurate context. Small, incremental updates are preferred over large rewrites.
 
