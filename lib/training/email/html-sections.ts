@@ -194,6 +194,9 @@ export function generateCoachCornerHtml(insights: TrainingInsight[], coachingNot
 
   if (!hasInsights && !hasNotes) return ''
 
+  // Only show generic coaching notes as fallback when we have fewer than 2 personalized insights
+  const showNotes = hasNotes && (!hasInsights || insights.length < 2)
+
   const toneColors: Record<string, string> = {
     kudos: '#28a745',
     neutral: '#667eea',
@@ -223,7 +226,7 @@ export function generateCoachCornerHtml(insights: TrainingInsight[], coachingNot
     `
   }).join('') : ''
 
-  const notesHtml = hasNotes ? coachingNotes.map(note => `
+  const notesHtml = showNotes ? coachingNotes.map(note => `
     <tr>
       <td style="padding: 6px 0;">
         <table width="100%" cellpadding="0" cellspacing="0" style="border-left: 4px solid #667eea; padding-left: 12px;">
