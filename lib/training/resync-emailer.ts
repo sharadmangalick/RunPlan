@@ -6,21 +6,21 @@
  */
 
 import type { UserProfile } from '../database.types'
+import type { Activity } from '../platforms/interface'
 
 const STALE_DATA_THRESHOLD_DAYS = 14
 
 /**
  * Check if platform data is stale (no activities in the last N days)
  */
-export function isDataStale(activities: { startTime?: string; start_date?: string }[]): boolean {
+export function isDataStale(activities: Activity[]): boolean {
   if (activities.length === 0) return true
 
   const now = Date.now()
   const thresholdMs = STALE_DATA_THRESHOLD_DAYS * 24 * 60 * 60 * 1000
 
   const mostRecentActivity = activities.reduce((latest, activity) => {
-    const dateStr = activity.startTime || activity.start_date || ''
-    const activityTime = new Date(dateStr).getTime()
+    const activityTime = new Date(activity.date).getTime()
     return activityTime > latest ? activityTime : latest
   }, 0)
 
