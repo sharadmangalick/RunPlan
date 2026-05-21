@@ -9,13 +9,14 @@ import { generateTrainingPlan } from '@/lib/training/planner'
 import { computeAdaptations } from '@/lib/training/adaptations'
 import { generateEmailHtml, generateEmailSubject } from '@/lib/training/emailer'
 import { isDataStale, generateResyncEmailHtml, generateResyncEmailSubject } from '@/lib/training/resync-emailer'
+import { isRaceJustPassed, generatePostRaceEmailHtml, generatePostRaceEmailSubject } from '@/lib/emails/post-race'
 import { generateTrainingInsights } from '@/lib/training/insights'
 import { calculateUpdatedBaseline } from '@/lib/training/mileage-calculator'
 import { Resend } from 'resend'
 import type { GarminOAuthTokens, StravaTokens, AllPlatformData } from '@/lib/platforms/interface'
 import type { TrainingConfig, UserProfile, PlatformConnection } from '@/lib/database.types'
 import type { DistanceUnit } from '@/lib/platforms/interface'
-import { RACE_DISTANCES } from '@/lib/training/constants'
+import { RACE_DISTANCES, RACE_NAMES } from '@/lib/training/constants'
 
 // Lazy initialize Resend to avoid build-time errors
 let resend: Resend | null = null
@@ -237,6 +238,53 @@ export async function POST(request: NextRequest) {
 
           results.sent++
           continue
+        }
+
+        // Check if race just passed — send congratulations email instead of plan
+        if (config.goal_category === 'race' && isRaceJustPassed(config.goal_date)) {
+          console.log(`Race just passed for ${profile.email} — sending post-race email`)
+          const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'
+          const raceName = RACE_NAMES[config.goal_type] || 'race'
+
+          // Only send once (check if we already sent a post-race email)
+          const { data: existingPostRace } = await (supabase as any)
+            .from('email_history')
+            .select('id')
+            .eq('user_id', profile.id)
+            .eq('platform', 'system')
+            .eq('error_message', 'post_race')
+            .limit(1)
+
+          if (!existingPostRace || existingPostRace.length === 0) {
+            const postRaceHtml = generatePostRaceEmailHtml({
+              userName: profile.name,
+              raceName,
+              goalDate: config.goal_date!,
+              dashboardUrl: `${appUrl}/dashboard`,
+            })
+            const postRaceSubject = generatePostRaceEmailSubject(raceName)
+
+            const { error: sendError } = await getResend().emails.send({
+              from: 'RunPlan <noreply@runplan.fun>',
+              to: profile.email,
+              subject: postRaceSubject,
+              html: postRaceHtml,
+            })
+
+            if (sendError) {
+              console.error(`Failed to send post-race email to ${profile.email}:`, sendError)
+            } else {
+              await (supabase as any).from('email_history').insert({
+                user_id: profile.id,
+                platform: 'system',
+                status: 'sent',
+                error_message: 'post_race',
+              })
+              results.sent++
+            }
+            continue
+          }
+          // If already sent post-race email, fall through to normal plan generation
         }
 
         // Calculate updated baseline from actual training history
