@@ -87,8 +87,16 @@ export default function SignupClient() {
       // Track successful signup
       trackSignup()
 
-      // Redirect directly to login
-      router.push('/login?registered=true')
+      // Send welcome email (fire-and-forget)
+      fetch('/api/send-welcome-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, name }),
+      }).catch(() => {})
+
+      // Go straight to dashboard (onboarding will show automatically)
+      router.push('/dashboard')
+      router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to sign up')
     } finally {
