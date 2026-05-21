@@ -2,60 +2,13 @@
 
 This file tracks ideas and features discussed but not yet implemented. Items are organized by priority tier and include context to help decide what to work on next.
 
-Last Updated: 2026-03-03
+Last Updated: 2026-05-20
 
 ---
 
-## 🔴 High Priority - Deferred (Ready to Implement)
+## 🔴 High Priority
 
-### 1. Social Authentication (Apple + Google OAuth)
-
-**Status**: Google ✅ COMPLETED (2026-05-20). Apple ready to implement — requires Apple Developer Portal setup first.
-
-**Google OAuth**: Implemented. "Continue with Google" button on login/signup pages, `/auth/callback` route handles the redirect. Configured in Supabase + Google Cloud Console.
-
-**Apple Sign In — Setup Steps**:
-
-1. **Apple Developer Portal** (developer.apple.com):
-   - Create a **Services ID** (Identifiers → + → Services IDs)
-     - Identifier: `com.runplan.web` (or similar)
-     - Enable "Sign In with Apple", configure:
-       - Web Domain: `runplan.fun`
-       - Return URL: `https://fkcctymwjponbemwwenw.supabase.co/auth/v1/callback`
-   - Create a **Key** (Keys → +)
-     - Name: "Supabase Apple Sign In"
-     - Enable "Sign in with Apple"
-     - Register and **download the `.p8` file** (one-time download!)
-   - Note these values:
-     - **Key ID** (shown after creating the key)
-     - **Team ID** (top-right of Apple Developer account)
-     - **Services ID** (`com.runplan.web`)
-     - **Private Key** (contents of `.p8` file)
-
-2. **Supabase Dashboard**:
-   - Authentication → Providers → Apple
-   - Fill in: Services ID, Key ID, Team ID, paste `.p8` private key contents
-   - Save
-
-3. **Code changes** (minimal — same pattern as Google):
-   - Add "Continue with Apple" button to login/signup pages
-   - Uses: `supabase.auth.signInWithOAuth({ provider: 'apple', options: { redirectTo: '...' } })`
-   - No new routes needed — reuses existing `/auth/callback`
-
-**Important notes**:
-- Apple Sign In does NOT work on localhost — must test on deployed Vercel URL
-- Required for any future iOS app (App Store mandates Apple Sign In if you offer social login)
-- Apple may provide "Hide My Email" relay addresses — handle gracefully
-
----
-
-### 2. Migrate Garmin Authentication to OAuth 2.0
-
-**Status**: ✅ COMPLETED (2026-03-03) — Replaced password-based auth with official OAuth 2.0 flow. See `docs/COMPLETED_WORK.md` for details.
-
----
-
-### 19. Training Insights / Physiological Feedback
+### 1. Training Insights / Physiological Feedback
 
 **Status**: Ready to plan
 
@@ -83,45 +36,25 @@ Last Updated: 2026-03-03
 
 ---
 
-### 20. Mobile UX Audit & Fixes
-**Status**: ✅ COMPLETED (2026-03-03) — Fixed modal margins, summary stacking, grid spacing, header stacking across GoalWizard, StepPlanPreview, dashboard, TrainingPlanView.
-
----
-
-### 22. Don't Report Resting HR for Strava-Only Users
-**Status**: ✅ COMPLETED (2026-03-03) — Stopped reporting fake RHR from activity data. Removed RHR-based recovery adjustments for Strava users.
-
----
-
-### 23. Training Plan — Add Run Frequency Support
-**Status**: ✅ COMPLETED (2026-03-03) — Added `runs_per_week` field, GoalWizard input, and planner logic to distribute miles across preferred run days.
-
----
-
-### 24. Training Plan — Special Handling for "Return from Injury" Goal
-**Status**: ✅ COMPLETED (2026-03-03) — Added recovery phase (0.7x multiplier), no speed work, conservative progression, safety caps.
-
----
-
-### 20. iOS App with Apple Health / HealthKit Integration
+### 2. iOS App with Apple Health / HealthKit Integration
 
 **Status**: Idea / prototype candidate
 
 **Source**: User idea (2026-05-20)
 
-**Description**: Build a minimal iPhone native app that connects to Apple Health (HealthKit) to pull workout, HR, sleep, resting HR, HRV, and other health data — then syncs normalized data to RunPlan.fun. Most useful Apple Watch data ends up in Apple Health on the iPhone anyway, so this unlocks the Apple Watch user base without needing a watchOS app. Most people the founder talks to use Apple Watches for running — this is the highest-leverage platform to support next.
+**Description**: Build a minimal iPhone native app that connects to Apple Health (HealthKit) to pull workout, HR, sleep, resting HR, HRV, and other health data — then syncs normalized data to RunPlan.fun. Most useful Apple Watch data ends up in Apple Health on the iPhone anyway, so this unlocks the Apple Watch user base without needing a watchOS app.
 
 **Why It Matters**:
 - Apple Watch is the most popular fitness wearable — opens a huge new user segment
-- HealthKit provides workouts, distance, HR, calories, sleep, resting HR, HRV (depending on permissions)
+- HealthKit provides workouts, distance, HR, calories, sleep, resting HR, HRV
 - No Garmin/Strava account needed — reduces signup friction for Apple-only users
-- Could also surface existing RunPlan.fun features (plan view, insights) in-app without making it complex
+- Apple Sign In is now configured (required for App Store)
 
 **Design Principles**:
 - Keep it minimal — the app is primarily a data bridge, not a full training platform
 - Consider embedding the existing web dashboard via WebView for plan/insights display
 - Avoid duplicating backend logic in native code
-- Normalize HealthKit data to match existing `AllPlatformData` interface for seamless integration
+- Normalize HealthKit data to match existing `AllPlatformData` interface
 
 **Key HealthKit Data Available**:
 - `HKWorkoutType` — workouts with distance, duration, HR zones
@@ -166,89 +99,7 @@ Last Updated: 2026-03-03
 
 ---
 
-## 🟡 Medium Priority - Quick Wins
-
-### 21. Update Homepage Messaging for Non-Race Runners
-**Status**: ✅ COMPLETED (2026-03-03) — Broadened landing page copy to include base building, injury recovery, general fitness goals.
-
----
-
-### 3. Social Proof Numbers
-
-**Status**: User prefers not to show yet, but available when ready
-
-**Description**: Display active user count, total plans generated, or other social proof metrics on landing page.
-
-**Why It Matters**:
-- Builds trust through "wisdom of the crowd"
-- Most effective when numbers are significant (500+ users)
-- Can show trending metrics ("+47 runners this week")
-
-**Context**:
-- User explicitly removed placeholder user counts
-- Waiting until metric is substantial enough to be impressive
-- Original plan included "Join 1,247 runners" style messaging
-
-**Implementation Ideas**:
-- Real-time counter from database query
-- Milestone celebrations ("Just hit 1,000 runners!")
-- Platform-specific counts ("327 Garmin runners, 189 Strava runners")
-- Activity metrics ("12,847 personalized plans generated")
-
-**Expected Impact**: Low-Medium (5-10% trust increase)
-
-**Files to Modify**:
-- `/app/page.tsx`
-- `/app/api/stats/route.ts` (new)
-
-**Dependencies**:
-- Sufficient user base to make numbers impressive
-- Decision on which metrics to show
-
----
-
-### 4. Testimonials Section
-
-**Status**: Waiting for real user testimonials
-
-**Description**: Add authentic user success stories with photos, names, and specific results.
-
-**Why It Matters**:
-- Provides social proof and relatability
-- Addresses skepticism ("Does this actually work?")
-- Most effective with specific, measurable results
-
-**Context**:
-- Explicitly removed from landing page because no testimonials available yet
-- Need to collect real user feedback first
-
-**Implementation Ideas**:
-- 3-4 testimonials with photos
-- Specific results: "Ran my first marathon injury-free" or "Cut 10 minutes off my 10K"
-- Runner demographics: Age, running level, location
-- Rotating carousel on mobile
-
-**Expected Impact**: Medium (15-20% trust increase)
-
-**Files to Create**:
-- `/components/Testimonials.tsx`
-
-**Files to Modify**:
-- `/app/page.tsx`
-
-**Dependencies**:
-- Collect 5-10 real user testimonials
-- Get permission to use names/photos
-- Verify claims are accurate
-
-**How to Collect**:
-- Email survey to active users (30+ days)
-- In-app feedback prompt after completing 4+ weeks
-- Incentive: Featured on homepage
-
----
-
-### 13. Add Speed Work / Pace-Specific Workouts to Plans
+### 3. Add Speed Work / Pace-Specific Workouts to Plans
 
 **Status**: Ready to plan
 
@@ -276,9 +127,9 @@ Last Updated: 2026-03-03
 
 ---
 
-## 🟡 Medium Priority - Quick Wins
+## 🟡 Medium Priority
 
-### 17. Non-Negotiable Workouts / Plan Adaptation
+### 4. Non-Negotiable Workouts / Plan Adaptation
 
 **Status**: Ready to plan
 
@@ -298,280 +149,108 @@ Last Updated: 2026-03-03
 
 ---
 
-### 5. Interactive Email Preview
+### 5. Additional OAuth Providers (Strava Sign-In)
 
-**Status**: Current implementation is static; could be enhanced
+**Status**: Ready to implement (Apple + Google now live)
 
-**Description**: Upgrade the current static email preview to an interactive demo where users can see different training scenarios.
-
-**Why It Matters**:
-- Shows adaptability to different fitness levels
-- Demonstrates personalization
-- Helps users visualize their own plan
-
-**Context**:
-- Current landing page has static email preview showing one sample week
-- Could allow toggling between beginner/intermediate/advanced examples
-- Could show "week 1 vs week 8" progression
-
-**Implementation Ideas**:
-- Tabs: "Beginner Plan" | "Marathon Plan" | "Injury Recovery"
-- Toggle: "Your Week 1" vs "Your Week 12" to show progression
-- Highlight adaptive elements: "Adjusted for last week's fatigue"
-
-**Expected Impact**: Low (5-8% engagement increase)
-
-**Files to Modify**:
-- `/app/page.tsx`
-
-**Dependencies**: None
-
----
-
-### 6. A/B Testing Framework
-
-**Status**: Infrastructure for testing conversion optimizations
-
-**Description**: Implement ability to A/B test headlines, CTAs, colors, and layout variations to optimize conversion rate.
+**Description**: Add Strava OAuth for signup/login. Users already have Strava accounts, so this reduces friction further.
 
 **Why It Matters**:
-- Data-driven optimization
-- Avoid guessing what works
-- Continuous improvement
+- Running-specific — users likely already have a Strava account
+- Same pattern as Google/Apple (one Supabase call)
 
-**Implementation Ideas**:
-- Split.io or custom implementation
-- Test variants:
-  - Headline A: "Train Smarter. Run Faster. Avoid Injury."
-  - Headline B: "Your AI Running Coach. Personalized. Free Forever."
-- Track: CTR, signup rate, time on page
-- Minimum 1,000 visitors per variant for statistical significance
+**Expected Impact**: Low-Medium (3-5% additional conversions, but high relevance for target audience)
 
-**Expected Impact**: Medium (Enables continuous optimization)
-
-**Files to Create**:
-- `/lib/ab-testing.ts`
-- `/app/admin/ab-tests/page.tsx`
-
-**Files to Modify**:
-- `/app/page.tsx`
-- `/components/GoogleAnalytics.tsx`
-
-**Dependencies**:
-- Sufficient traffic (500+ weekly visitors)
-- Analytics setup
+**Effort**: Small (same `signInWithOAuth` pattern, Strava already configured for data sync)
 
 ---
 
-### 7. Additional OAuth Providers
+### 6. Social Proof Numbers
 
-**Status**: After Apple + Google are successful
+**Status**: Waiting for sufficient user base
 
-**Description**: Add Microsoft, Facebook, or Strava OAuth for signup.
+**Description**: Display active user count, total plans generated, or other social proof metrics on landing page.
 
 **Why It Matters**:
-- Marginal conversion improvement
-- Strava integration especially relevant for target audience
+- Builds trust through "wisdom of the crowd"
+- Most effective when numbers are significant (500+ users)
 
-**Context**:
-- Only implement after Apple + Google are live and showing success
-- Strava is unique because users may already have account
+**Dependencies**: Sufficient user base to make numbers impressive
 
-**Priority Order**:
-1. Strava (running-specific, users likely already have account)
-2. Microsoft (enterprise users, cross-platform)
-3. Facebook (widespread but declining trust)
-
-**Expected Impact**: Low (3-5% additional conversions)
-
-**Files to Modify**:
-- Same as Apple + Google OAuth implementation
-
-**Dependencies**:
-- Apple + Google OAuth already implemented and working
-- Provider developer accounts
+**Expected Impact**: Low-Medium (5-10% trust increase)
 
 ---
 
-### 8. Sample Week Comparison
-**Status**: ✅ COMPLETED (2026-02-06) — Side-by-side "Generic vs Personalized" plan comparison on landing page.
+### 7. Testimonials Section
+
+**Status**: Waiting for real user testimonials
+
+**Description**: Add authentic user success stories with photos, names, and specific results.
+
+**Dependencies**: Collect 5-10 real user testimonials with permission
+
+**Expected Impact**: Medium (15-20% trust increase)
 
 ---
 
-### 9. Video Demo
+## 🟢 Low Priority / Future Ideas
 
-**Status**: Future content idea
+### 8. Interactive Email Preview
+Upgrade static email preview on landing page to show multiple scenarios (beginner/marathon/recovery).
 
-**Description**: 30-60 second explainer video showing how RunPlan.fun works.
+### 9. A/B Testing Framework
+Infrastructure for testing headlines, CTAs, layout. Needs 500+ weekly visitors to be useful.
 
-**Why It Matters**:
-- Some users prefer video over reading
-- Can explain complex concepts quickly
-- Shareable on social media
+### 10. Video Demo
+30-60 second explainer video for landing page. Needs video production.
 
-**Implementation Ideas**:
-- Screen recording of connecting Garmin → receiving email
-- Voiceover explaining personalization
-- Animated data flow diagram
-- Host on YouTube, embed on landing page
+### 11. FAQ Expansion
+Current FAQ has 7 questions. Expand based on actual user questions.
 
-**Expected Impact**: Low (5-7% engagement for video-preferring users)
-
-**Files to Modify**:
-- `/app/page.tsx`
-
-**Dependencies**:
-- Video production skills or contractor
-- Screen recordings of actual platform
-
-**Alternative**: User-generated content from satisfied customers
+### 12. Decision Log
+Create `/docs/DECISIONS.md` to record non-obvious architectural choices.
 
 ---
 
-### 25. Decision Log
-
-**Status**: Ready to create
-
-**Description**: Create `/docs/DECISIONS.md` to record non-obvious architectural choices (e.g., why frequency-aware plans are separate from taper plans, why RPE fatigue overrides cycle-based variation, etc.).
-
-**Why It Matters**: Prevents re-debating past decisions and helps new contributors understand "why" not just "what."
-
-**Expected Impact**: Low (maintainability)
-
-**Effort**: Small (ongoing documentation)
-
----
-
-### 10. FAQ Expansion
-
-**Status**: Current FAQ has 7 questions; could expand if needed
-
-**Description**: Add more FAQ questions based on actual user questions and conversion data.
-
-**Why It Matters**:
-- Preemptively addresses objections
-- Reduces support burden
-- Improves SEO with long-tail keywords
-
-**Current Questions** (implemented):
-1. Is it really free forever?
-2. Which running platforms do you support?
-3. Will I get spammed with emails?
-4. How does the AI work?
-5. Can I customize my training plan?
-6. What if I'm new to running?
-7. Is my data secure?
-
-**Potential Additional Questions**:
-- "What if I miss a workout?"
-- "Can I train for multiple race distances?"
-- "How is this different from a running coach?"
-- "Does it work for ultra-marathons?"
-- "Can I share my plan with my coach?"
-- "What devices are compatible?"
-- "How often do plans get updated?"
-- "Can I pause my plan for vacation/injury?"
-
-**Expected Impact**: Very Low (2-3% for specific edge cases)
-
-**Files to Modify**:
-- `/app/page.tsx`
-
-**Dependencies**:
-- User research to identify common questions
-- Support ticket analysis
-
----
-
-## 📊 Success Metrics to Track
-
-Once features are implemented, track these metrics to measure impact:
-
-### Conversion Funnel
-- [ ] Landing page → Signup page click rate (Target: 25-30%)
-- [ ] Signup page → Account created (Target: 60%+)
-- [ ] Account created → Platform connected (Target: 80%)
-- [ ] Platform connected → First email sent (Target: 95%)
-
-### Social Auth (when implemented)
-- [ ] Social vs email signup method selection rate (Target: 50-60% social)
-- [ ] Time to complete signup (Target: <30 seconds for social)
-- [ ] OAuth error rate (Target: <5%)
-
-### Landing Page Engagement
-- [ ] Bounce rate (Target: <50%)
-- [ ] Scroll depth to "How It Works" (Target: >60%)
-- [ ] Email preview section engagement (Target: >40% view)
-- [ ] FAQ accordion opens (Track which questions most opened)
-
-### Overall Business Metrics
-- [ ] Weekly active users (WAU)
-- [ ] Retention rate (% still active after 4 weeks)
-- [ ] Platform connection success rate
-- [ ] Email open rate (training plans sent)
-
----
-
-## 🛠 Technical Debt / Infrastructure
-
-Items that don't directly impact conversion but improve maintainability:
+## 🛠 Technical Debt
 
 ### Webpack Cache Warnings
 - **Issue**: "Serializing big strings (102kiB) impacts deserialization performance"
-- **Impact**: Dev server performance
-- **Priority**: Low (doesn't affect production)
-
-### Next.js Config Warning
-- **Issue**: `experimental.serverActions` deprecated config option
-- **Fix**: Remove from next.config.js
-- **Status**: ✅ COMPLETED (2026-03-03)
+- **Priority**: Low (dev server only)
 
 ### TypeScript Types for Supabase
 - **Issue**: Some operations require `as any` casting
 - **Fix**: Regenerate Supabase types from schema
-- **Priority**: Low (doesn't affect functionality)
+- **Priority**: Low
+
+### Apple OAuth Secret Rotation
+- **Issue**: Apple client secret JWT expires every 6 months
+- **Current expiry**: 2026-11-19
+- **Fix**: Run `npx tsx scripts/generate-apple-secret.ts` and update Supabase
+- **Priority**: Set calendar reminder
 
 ---
 
-## 📝 How to Use This Backlog
+## ✅ Completed Items
 
-1. **Regular Review**: Review this file at the start of each work session
-2. **Prioritize by Impact**: Focus on High Priority items first
-3. **Update Status**: Mark items as "In Progress" or "Completed" as you work
-4. **Add New Ideas**: Append new ideas with context as they come up
-5. **Move Completed Items**: Archive completed items to `COMPLETED.md` to keep this file focused
+See `docs/COMPLETED_WORK.md` for details.
 
-**Quick Reference Commands**:
-- View this file: `cat BACKLOG.md | less`
-- Search for item: `grep -i "social auth" BACKLOG.md`
-- Count pending items: `grep "^### " BACKLOG.md | wc -l`
-
----
-
-## 💡 New Ideas
-
-Add new ideas here with brief description, then organize into appropriate priority section:
-
-<!-- Template:
-### [Item Name]
-**Quick Summary**: One sentence
-**Why**: One sentence on impact
-**Next Step**: What needs to happen first
--->
-
-<!-- Add new ideas below this line -->
-
-### Completed Items (see `docs/COMPLETED_WORK.md` for details)
-- ✅ #8: Sample Week Comparison (2026-02-06)
-- ✅ #11: Ultra Marathon Distance Display (2026-02-20)
-- ✅ #12: "Get Faster" Fitness Goal (2026-02-20)
-- ✅ #14: Custom Race Distance & Race Name (2026-02-20)
-- ✅ #15: Dual Unit Display (2026-02-20)
-- ✅ #16: Configurable Taper (2026-02-20)
-- ✅ #18: Health Snapshot Empty States (2026-02-20)
-
-### Promoted Items
-- #13: Speed Work → 🟡 Medium Priority (see above)
-- #17: Non-Negotiable Workouts → 🟢 Low Priority (see above)
-- #19: Training Insights → 🔴 High Priority (see above)
+- ✅ Social Auth — Google OAuth (2026-05-20)
+- ✅ Social Auth — Apple Sign In (2026-05-20)
+- ✅ Email deduplication — prevent duplicate sends on cron retries (2026-05-20)
+- ✅ Stale data resync email — notify users when platform data is >14 days old (2026-05-20)
+- ✅ Garmin OAuth 2.0 migration (2026-03-03)
+- ✅ Mobile UX Audit & Fixes (2026-03-03)
+- ✅ Don't Report Resting HR for Strava-Only Users (2026-03-03)
+- ✅ Run Frequency Support (2026-03-03)
+- ✅ Return from Injury Goal (2026-03-03)
+- ✅ Update Homepage for Non-Race Runners (2026-03-03)
+- ✅ Sample Week Comparison (2026-02-06)
+- ✅ Ultra Marathon Distance Display (2026-02-20)
+- ✅ "Get Faster" Fitness Goal (2026-02-20)
+- ✅ Custom Race Distance & Race Name (2026-02-20)
+- ✅ Dual Unit Display (2026-02-20)
+- ✅ Configurable Taper (2026-02-20)
+- ✅ Health Snapshot Empty States (2026-02-20)
+- ✅ Next.js Config Warning fix (2026-03-03)
 
