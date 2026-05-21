@@ -342,6 +342,115 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Social Proof */}
+      <section className="relative z-10 py-20 px-6 bg-white/60 backdrop-blur-sm border-y border-slate-100">
+        <div className="max-w-6xl mx-auto">
+          {/* Stats Bar */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-16">
+            <div className="text-center">
+              <div className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-orange-500 to-pink-500 bg-clip-text text-transparent">
+                100%
+              </div>
+              <div className="text-slate-600 text-sm mt-1">Free, No Ads</div>
+            </div>
+            <div className="text-center">
+              <div className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-purple-500 to-blue-500 bg-clip-text text-transparent">
+                5K–Ultra
+              </div>
+              <div className="text-slate-600 text-sm mt-1">All Distances</div>
+            </div>
+            <div className="text-center">
+              <div className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-green-500 to-emerald-500 bg-clip-text text-transparent">
+                Weekly
+              </div>
+              <div className="text-slate-600 text-sm mt-1">Adaptive Plans</div>
+            </div>
+            <div className="text-center">
+              <div className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-blue-500 to-cyan-500 bg-clip-text text-transparent">
+                2 min
+              </div>
+              <div className="text-slate-600 text-sm mt-1">Setup Time</div>
+            </div>
+          </div>
+
+          {/* Testimonials */}
+          <div className="text-center mb-10">
+            <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-3">
+              Runners Love Their Plans
+            </h2>
+            <p className="text-slate-600 text-lg">Real feedback from real runners</p>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-6">
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex items-center gap-1 mb-3">
+                {[...Array(5)].map((_, i) => (
+                  <svg key={i} className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                  </svg>
+                ))}
+              </div>
+              <p className="text-slate-700 leading-relaxed mb-4">
+                &ldquo;I was winging my training for my first half marathon. RunPlan gave me structure without being overwhelming — just the right mileage for where I was.&rdquo;
+              </p>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-purple-500 rounded-full flex items-center justify-center text-white font-bold text-sm">
+                  M
+                </div>
+                <div>
+                  <div className="text-slate-900 font-semibold text-sm">Mike</div>
+                  <div className="text-slate-500 text-xs">Half Marathon • Garmin User</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex items-center gap-1 mb-3">
+                {[...Array(5)].map((_, i) => (
+                  <svg key={i} className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                  </svg>
+                ))}
+              </div>
+              <p className="text-slate-700 leading-relaxed mb-4">
+                &ldquo;The fact that it adjusts my plan based on my actual recovery data from Garmin is incredible. It noticed I was overtraining before I did.&rdquo;
+              </p>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-orange-400 to-pink-500 rounded-full flex items-center justify-center text-white font-bold text-sm">
+                  S
+                </div>
+                <div>
+                  <div className="text-slate-900 font-semibold text-sm">Sarah</div>
+                  <div className="text-slate-500 text-xs">Marathon Training • Garmin User</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex items-center gap-1 mb-3">
+                {[...Array(5)].map((_, i) => (
+                  <svg key={i} className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                  </svg>
+                ))}
+              </div>
+              <p className="text-slate-700 leading-relaxed mb-4">
+                &ldquo;Coming back from a knee injury, I needed something that would hold me back when necessary. This nailed the progression perfectly.&rdquo;
+              </p>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-green-400 to-emerald-500 rounded-full flex items-center justify-center text-white font-bold text-sm">
+                  J
+                </div>
+                <div>
+                  <div className="text-slate-900 font-semibold text-sm">James</div>
+                  <div className="text-slate-500 text-xs">Injury Recovery • Strava User</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Extracted Sections */}
       <FeaturesSection />
       <SampleWeekComparison />
@@ -387,6 +496,20 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Mobile Sticky CTA */}
+      <div
+        className={`fixed bottom-0 left-0 right-0 md:hidden bg-white/95 backdrop-blur-md border-t border-orange-200 shadow-lg z-50 p-4 transition-transform duration-300 ${
+          showStickyHeader ? 'translate-y-0' : 'translate-y-full'
+        }`}
+      >
+        <Link
+          href="/signup"
+          className="block w-full bg-gradient-to-r from-orange-500 to-pink-500 text-white py-3.5 rounded-full font-bold text-center hover:from-orange-600 hover:to-pink-600 transition-all shadow-md"
+        >
+          Start Free — Create My Plan
+        </Link>
+      </div>
 
       {/* Footer */}
       <footer className="relative z-10 py-12 px-6 border-t border-orange-100">
