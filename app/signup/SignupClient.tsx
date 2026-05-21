@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createBrowserClient } from '@/lib/supabase-browser'
-import { trackSignup } from '@/components/GoogleAnalytics'
+import { trackSignup, trackSignupStarted, trackSignupCompleted } from '@/components/GoogleAnalytics'
 
 export default function SignupClient() {
   const [name, setName] = useState('')
@@ -21,6 +21,7 @@ export default function SignupClient() {
   const handleGoogleSignup = async () => {
     setError(null)
     setGoogleLoading(true)
+    trackSignupStarted('google')
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -29,7 +30,7 @@ export default function SignupClient() {
         },
       })
       if (error) throw error
-      trackSignup()
+      trackSignupCompleted('google')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to sign up with Google')
       setGoogleLoading(false)
@@ -39,6 +40,7 @@ export default function SignupClient() {
   const handleAppleSignup = async () => {
     setError(null)
     setAppleLoading(true)
+    trackSignupStarted('apple')
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'apple',
@@ -47,7 +49,7 @@ export default function SignupClient() {
         },
       })
       if (error) throw error
-      trackSignup()
+      trackSignupCompleted('apple')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to sign up with Apple')
       setAppleLoading(false)
@@ -58,6 +60,7 @@ export default function SignupClient() {
     e.preventDefault()
     setError(null)
     setLoading(true)
+    trackSignupStarted('email')
 
     if (password !== confirmPassword) {
       setError('Passwords do not match')
@@ -86,6 +89,7 @@ export default function SignupClient() {
 
       // Track successful signup
       trackSignup()
+      trackSignupCompleted('email')
 
       // Send welcome email (fire-and-forget)
       fetch('/api/send-welcome-email', {

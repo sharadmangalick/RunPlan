@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createBrowserClient } from '@/lib/supabase-browser'
+import { trackLoginCompleted } from '@/components/GoogleAnalytics'
 
 export default function LoginClient() {
   const [email, setEmail] = useState('')
@@ -26,6 +27,7 @@ export default function LoginClient() {
         },
       })
       if (error) throw error
+      trackLoginCompleted('google')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to sign in with Google')
       setGoogleLoading(false)
@@ -43,6 +45,7 @@ export default function LoginClient() {
         },
       })
       if (error) throw error
+      trackLoginCompleted('apple')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to sign in with Apple')
       setAppleLoading(false)
@@ -62,6 +65,7 @@ export default function LoginClient() {
 
       if (error) throw error
 
+      trackLoginCompleted('email')
       router.push('/dashboard')
       router.refresh()
     } catch (err) {

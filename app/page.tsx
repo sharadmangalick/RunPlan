@@ -8,6 +8,7 @@ import SampleWeekComparison from '@/components/LandingPage/SampleWeekComparison'
 import EmailPreviewSection from '@/components/LandingPage/EmailPreviewSection'
 import PrivacySection from '@/components/LandingPage/PrivacySection'
 import FAQSection from '@/components/LandingPage/FAQSection'
+import { trackCTAClick } from '@/components/GoogleAnalytics'
 
 export default function HomePage() {
   const [showStickyHeader, setShowStickyHeader] = useState(false)
@@ -36,6 +37,7 @@ export default function HomePage() {
           </div>
           <Link
             href="/signup"
+            onClick={() => trackCTAClick('sticky_header')}
             className="bg-gradient-to-r from-orange-500 to-pink-500 text-white px-5 py-2 rounded-full font-semibold text-sm hover:from-orange-600 hover:to-pink-600 transition-all shadow-md hover:shadow-lg"
           >
             Start Free
@@ -115,7 +117,7 @@ export default function HomePage() {
           </p>
 
           <div className="flex flex-col items-center gap-4">
-            <Link href="/signup" className="group bg-gradient-to-r from-orange-500 via-pink-500 to-purple-600 text-white px-10 py-5 rounded-full font-bold text-lg hover:opacity-90 transition-all hover:scale-105 hover:shadow-xl hover:shadow-purple-500/25 flex items-center gap-2">
+            <Link href="/signup" onClick={() => trackCTAClick('hero')} className="group bg-gradient-to-r from-orange-500 via-pink-500 to-purple-600 text-white px-10 py-5 rounded-full font-bold text-lg hover:opacity-90 transition-all hover:scale-105 hover:shadow-xl hover:shadow-purple-500/25 flex items-center gap-2">
               Create My Free Plan
               <svg className="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
@@ -476,7 +478,7 @@ export default function HomePage() {
               <p className="text-xl text-slate-700 mb-8 max-w-xl mx-auto">
                 Connect your Garmin Connect&#8482; or Strava and get your first personalized running plan this week.
               </p>
-              <Link href="/signup" className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-500 to-pink-500 text-white px-8 py-4 rounded-full font-semibold text-lg hover:from-orange-600 hover:to-pink-600 transition-all hover:scale-105 shadow-lg hover:shadow-xl">
+              <Link href="/signup" onClick={() => trackCTAClick('bottom')} className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-500 to-pink-500 text-white px-8 py-4 rounded-full font-semibold text-lg hover:from-orange-600 hover:to-pink-600 transition-all hover:scale-105 shadow-lg hover:shadow-xl">
                 Create My Free Plan
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
@@ -505,6 +507,7 @@ export default function HomePage() {
       >
         <Link
           href="/signup"
+          onClick={() => trackCTAClick('sticky_mobile')}
           className="block w-full bg-gradient-to-r from-orange-500 to-pink-500 text-white py-3.5 rounded-full font-bold text-center hover:from-orange-600 hover:to-pink-600 transition-all shadow-md"
         >
           Start Free — Create My Plan

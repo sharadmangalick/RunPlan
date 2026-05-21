@@ -115,3 +115,24 @@ export function trackOnboardingSkipped(step: number) {
   if (!GA_MEASUREMENT_ID || typeof window === 'undefined' || !window.gtag) return
   window.gtag('event', 'onboarding_skipped', { step })
 }
+
+// Funnel analytics events
+export function trackCTAClick(location: 'hero' | 'bottom' | 'sticky_header' | 'sticky_mobile') {
+  if (!GA_MEASUREMENT_ID || typeof window === 'undefined' || !window.gtag) return
+  window.gtag('event', 'cta_click', { location })
+}
+
+export function trackSignupStarted(method: 'email' | 'google' | 'apple') {
+  if (!GA_MEASUREMENT_ID || typeof window === 'undefined' || !window.gtag) return
+  window.gtag('event', 'signup_started', { method })
+}
+
+export function trackSignupCompleted(method: 'email' | 'google' | 'apple') {
+  if (!GA_MEASUREMENT_ID || typeof window === 'undefined' || !window.gtag) return
+  window.gtag('event', 'signup_completed', { method })
+}
+
+export function trackLoginCompleted(method: 'email' | 'google' | 'apple') {
+  if (!GA_MEASUREMENT_ID || typeof window === 'undefined' || !window.gtag) return
+  window.gtag('event', 'login_completed', { method })
+}
