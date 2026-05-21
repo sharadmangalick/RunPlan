@@ -2,72 +2,42 @@
 
 This file tracks ideas and features discussed but not yet implemented. Items are organized by priority tier and include context to help decide what to work on next.
 
-Last Updated: 2026-05-20
+Last Updated: 2026-05-21
 
 ---
 
 ## 🔴 High Priority
 
-### 1. iOS App with Apple Health / HealthKit Integration
+### 1. iOS App — Frontend Build (Apple Health / HealthKit)
 
-**Status**: Idea / prototype candidate
+**Status**: Backend ready, iOS scaffold exists, ready for real integration
 
 **Source**: User idea (2026-05-20)
 
-**Description**: Build a minimal iPhone native app that connects to Apple Health (HealthKit) to pull workout, HR, sleep, resting HR, HRV, and other health data — then syncs normalized data to RunPlan.fun. Most useful Apple Watch data ends up in Apple Health on the iPhone anyway, so this unlocks the Apple Watch user base without needing a watchOS app.
+**Description**: Build a slim native iOS app (SwiftUI) that lets Apple Watch / iPhone runners sign up, set goals, connect Apple Health, import workouts, and get adaptive coaching via the existing RunPlan engine.
 
-**Why It Matters**:
-- Apple Watch is the most popular fitness wearable — opens a huge new user segment
-- HealthKit provides workouts, distance, HR, calories, sleep, resting HR, HRV
-- No Garmin/Strava account needed — reduces signup friction for Apple-only users
-- Apple Sign In is now configured (required for App Store)
+**What's Done**:
+- ✅ 14 mobile API endpoints deployed and smoke-tested on production
+- ✅ Token auth with refresh flow (Bearer tokens via Supabase JWT)
+- ✅ Apple Sign In token exchange endpoint
+- ✅ DB tables: `apple_health_workouts`, `apple_health_daily_metrics`, `workout_feedback`
+- ✅ iOS app scaffold at `RunPlan-iOS/` repo (30 SwiftUI files, mock API client, all screens stubbed)
+- ✅ HealthKit service abstraction with mock mode for simulator
 
-**Design Principles**:
-- Keep it minimal — the app is primarily a data bridge, not a full training platform
-- Consider embedding the existing web dashboard via WebView for plan/insights display
-- Avoid duplicating backend logic in native code
-- Normalize HealthKit data to match existing `AllPlatformData` interface
-
-**Key HealthKit Data Available**:
-- `HKWorkoutType` — workouts with distance, duration, HR zones
-- `HKQuantityType.restingHeartRate` — resting HR
-- `HKQuantityType.heartRateVariabilitySDNN` — HRV
-- `HKCategoryType.sleepAnalysis` — sleep stages and duration
-- `HKQuantityType.stepCount` — daily steps
-- `HKQuantityType.vo2Max` — estimated VO2 max
+**What's Left (iOS frontend)**:
+- Wire real API client to deployed endpoints (replace MockAPIClient)
+- Apple Developer account setup / provisioning profiles
+- HealthKit entitlement + capability in Xcode
+- Test Apple Sign In end-to-end
+- Test HealthKit data import on real device
+- TestFlight build for 5-10 beta users
+- App Store submission (privacy labels, review guidelines)
 
 **Expected Impact**: High (unlocks Apple Watch users, largest wearable market segment)
 
-**Effort**: Large (new native app, HealthKit permissions, data sync API, App Store submission)
+**Effort**: Medium (scaffold exists, backend ready — mainly integration + device testing)
 
-**Next Step**: Prototype a minimal Swift/SwiftUI app that requests HealthKit permissions, pulls last 7 days of workouts + sleep, and POSTs to a new `/api/healthkit-sync` endpoint
-
-**MVP Spec (Minimal Viable App)**:
-
-1. **Today Tab**
-   - Today's planned workout
-   - Simple "Do / Modify / Skip" recommendation
-   - Last workout recap
-   - "You're on track / take it easy" coach note
-
-2. **Apple Health Connection**
-   - Import Apple Watch workouts
-   - Show last synced workout
-   - Show which Health permissions are enabled/missing
-
-3. **Weekly Coach Note**
-   - "What happened last week"
-   - "What changed in your plan"
-   - "One thing to watch"
-
-4. **Plan View**
-   - 7-day schedule
-   - Tap a workout to see purpose, duration, and effort
-
-5. **Post-Workout Feedback**
-   - RPE (rate of perceived exertion)
-   - "How did this feel?"
-   - Optional fatigue/soreness note
+**Next Step**: Open `RunPlan-iOS/` project, wire APIClient to production endpoints, test on real device
 
 ---
 
@@ -207,6 +177,8 @@ Create `/docs/DECISIONS.md` to record non-obvious architectural choices.
 
 See `docs/COMPLETED_WORK.md` for details.
 
+- ✅ iOS Mobile API Backend (2026-05-21) — 14 endpoints: auth, onboarding, apple-health ingestion, today/plan/insights/progress, feedback. All deployed + smoke-tested.
+- ✅ iOS App Scaffold (2026-05-21) — SwiftUI app in `RunPlan-iOS/` repo with all screens, mock data, HealthKit abstraction
 - ✅ Training Insights / Physiological Feedback (2026-05-20) — pace trends, compliance, recovery, sleep insights in weekly emails
 - ✅ Social Auth — Google OAuth (2026-05-20)
 - ✅ Social Auth — Apple Sign In (2026-05-20)
