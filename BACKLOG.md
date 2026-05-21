@@ -8,35 +8,7 @@ Last Updated: 2026-05-20
 
 ## 🔴 High Priority
 
-### 1. Training Insights / Physiological Feedback
-
-**Status**: Ready to plan
-
-**Source**: User feedback (2026-02-20)
-
-**Description**: Provide feedback on current fitness, compliance with plan, and physiological insights. Users want to understand how to modulate effort based on what's actually happening physiologically — not just follow a static plan.
-
-**Why It Matters**:
-- This is the core value proposition — adaptive coaching based on real data
-- Currently plans are generated but don't deeply analyze actual vs. prescribed training
-- User feedback: "I never follow a plan 100%... but I'm keen to gain insights on how to modulate my effort based on what's actually happening to me physiologically."
-
-**Key Features**:
-- Track actual training vs planned (compliance analysis)
-- Weekly compliance insights in emails and dashboard
-- Trend analysis for pace, HR, and effort over time
-- Physiological feedback: "Your easy pace has improved 15s/mi over 4 weeks"
-- Flag mismatches: "You ran your easy runs too fast this week"
-
-**Expected Impact**: High (core differentiator, directly addresses user retention)
-
-**Effort**: Large (compliance tracking, actual vs planned analysis, trend insights)
-
-**Next Step**: Track actual training vs planned; generate weekly compliance insights; add trend analysis for pace/HR/effort
-
----
-
-### 2. iOS App with Apple Health / HealthKit Integration
+### 1. iOS App with Apple Health / HealthKit Integration
 
 **Status**: Idea / prototype candidate
 
@@ -99,7 +71,7 @@ Last Updated: 2026-05-20
 
 ---
 
-### 3. Add Speed Work / Pace-Specific Workouts to Plans
+### 2. Add Speed Work / Pace-Specific Workouts to Plans
 
 **Status**: Ready to plan
 
@@ -129,7 +101,7 @@ Last Updated: 2026-05-20
 
 ## 🟡 Medium Priority
 
-### 4. Non-Negotiable Workouts / Plan Adaptation
+### 3. Non-Negotiable Workouts / Plan Adaptation
 
 **Status**: Ready to plan
 
@@ -149,7 +121,7 @@ Last Updated: 2026-05-20
 
 ---
 
-### 5. Additional OAuth Providers (Strava Sign-In)
+### 4. Additional OAuth Providers (Strava Sign-In)
 
 **Status**: Ready to implement (Apple + Google now live)
 
@@ -165,7 +137,7 @@ Last Updated: 2026-05-20
 
 ---
 
-### 6. Social Proof Numbers
+### 5. Social Proof Numbers
 
 **Status**: Waiting for sufficient user base
 
@@ -181,7 +153,7 @@ Last Updated: 2026-05-20
 
 ---
 
-### 7. Testimonials Section
+### 6. Testimonials Section
 
 **Status**: Waiting for real user testimonials
 
@@ -235,6 +207,7 @@ Create `/docs/DECISIONS.md` to record non-obvious architectural choices.
 
 See `docs/COMPLETED_WORK.md` for details.
 
+- ✅ Training Insights / Physiological Feedback (2026-05-20) — pace trends, compliance, recovery, sleep insights in weekly emails
 - ✅ Social Auth — Google OAuth (2026-05-20)
 - ✅ Social Auth — Apple Sign In (2026-05-20)
 - ✅ Email deduplication — prevent duplicate sends on cron retries (2026-05-20)
