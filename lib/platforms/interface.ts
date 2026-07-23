@@ -198,6 +198,22 @@ export function normalizeActivityType(rawType: string): ActivityType {
     'WeightTraining': 'strength',
     'Workout': 'strength',
     'Crossfit': 'strength',
+
+    // Apple Health / HealthKit types
+    'HKWorkoutActivityTypeRunning': 'run',
+    'HKWorkoutActivityTypeCycling': 'bike',
+    'HKWorkoutActivityTypeSwimming': 'swim',
+    'HKWorkoutActivityTypeWalking': 'walk',
+    'HKWorkoutActivityTypeHiking': 'hike',
+    'HKWorkoutActivityTypeFunctionalStrengthTraining': 'strength',
+    'HKWorkoutActivityTypeTraditionalStrengthTraining': 'strength',
+    'HKWorkoutActivityTypeCrossTraining': 'strength',
+    'running': 'run',
+    'cycling': 'bike',
+    'swimming': 'swim',
+    'walking': 'walk',
+    'hiking': 'hike',
+    'strength': 'strength',
   }
 
   return typeMap[rawType] || 'other'
