@@ -5,7 +5,7 @@
  * the training logic to work with normalized data from any platform.
  */
 
-export type PlatformName = 'garmin' | 'strava'
+export type PlatformName = 'garmin' | 'strava' | 'apple_health'
 export type DistanceUnit = 'mi' | 'km'
 
 // Token types
