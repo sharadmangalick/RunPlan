@@ -12,7 +12,7 @@ import { isDataStale, generateResyncEmailHtml, generateResyncEmailSubject } from
 import { isRaceJustPassed, generatePostRaceEmailHtml, generatePostRaceEmailSubject } from '@/lib/emails/post-race'
 import { generateTrainingInsights } from '@/lib/training/insights'
 import { calculateUpdatedBaseline } from '@/lib/training/mileage-calculator'
-import { ingestPlatformData } from '@/lib/data'
+import { ingestPlatformData, getUnifiedPlatformData } from '@/lib/data'
 import { Resend } from 'resend'
 import type { GarminOAuthTokens, StravaTokens, AllPlatformData } from '@/lib/platforms/interface'
 import type { TrainingConfig, UserProfile, PlatformConnection } from '@/lib/database.types'
@@ -165,7 +165,7 @@ export async function POST(request: NextRequest) {
 
         console.log(`Processing user: ${profile.email}, connections: ${connections.length}`)
 
-        // Find the preferred platform connection
+        // Find the preferred platform connection (used for stale check + email metadata)
         const preferredPlatform = profile.preferred_platform || 'garmin'
         const connection = connections.find(c => c.platform === preferredPlatform && c.status === 'active')
           || connections.find(c => c.status === 'active')
@@ -176,45 +176,59 @@ export async function POST(request: NextRequest) {
           continue
         }
 
-        // Fetch data from platform (30 days for baseline calculation)
-        console.log(`Fetching data from ${connection.platform}...`)
-        let platformData: AllPlatformData
+        // Fetch and ingest data from ALL active connections into canonical store
+        const activeConnections = connections.filter(c => c.status === 'active')
+        console.log(`Fetching data from ${activeConnections.length} connection(s): ${activeConnections.map(c => c.platform).join(', ')}`)
 
-        if (connection.platform === 'garmin') {
-          let tokens = decryptTokens<GarminOAuthTokens>(connection.tokens_encrypted, connection.iv)
-          const adapter = new GarminAdapter()
-          if (!adapter.isTokenValid(tokens)) {
-            const refreshResult = await adapter.refreshTokens(tokens)
-            if (refreshResult.success && refreshResult.tokens) {
-              tokens = refreshResult.tokens as GarminOAuthTokens
-              const encrypted = encryptTokens(tokens)
-              await (supabase as any).from('platform_connections').update({
-                tokens_encrypted: encrypted.tokens_encrypted,
-                iv: encrypted.iv,
-                updated_at: new Date().toISOString(),
-              }).eq('id', connection.id)
+        for (const conn of activeConnections) {
+          try {
+            let connData: AllPlatformData
+
+            if (conn.platform === 'garmin') {
+              let tokens = decryptTokens<GarminOAuthTokens>(conn.tokens_encrypted, conn.iv)
+              const adapter = new GarminAdapter()
+              if (!adapter.isTokenValid(tokens)) {
+                const refreshResult = await adapter.refreshTokens(tokens)
+                if (refreshResult.success && refreshResult.tokens) {
+                  tokens = refreshResult.tokens as GarminOAuthTokens
+                  const encrypted = encryptTokens(tokens)
+                  await (supabase as any).from('platform_connections').update({
+                    tokens_encrypted: encrypted.tokens_encrypted,
+                    iv: encrypted.iv,
+                    updated_at: new Date().toISOString(),
+                  }).eq('id', conn.id)
+                }
+              }
+              connData = await adapter.getAllData(tokens, 30)
+
+              // Merge in webhook-delivered health data
+              const webhookData = await getWebhookHealthData(supabase, profile.id, 30)
+              connData = mergeWithWebhookData(connData, webhookData)
+            } else if (conn.platform === 'strava') {
+              const tokens = decryptTokens<StravaTokens>(conn.tokens_encrypted, conn.iv)
+              const adapter = new StravaAdapter()
+              connData = await adapter.getAllData(tokens, 30)
+            } else {
+              // apple_health or future providers — data already in canonical store via push
+              continue
             }
+
+            // Ingest into canonical store (deduplicates across providers)
+            await ingestPlatformData({
+              supabase,
+              userId: profile.id,
+              provider: conn.platform as 'garmin' | 'strava',
+              platformData: connData,
+            })
+          } catch (connErr) {
+            console.error(`Error fetching from ${conn.platform} for ${profile.email}:`, connErr)
+            // Continue with other connections
           }
-          platformData = await adapter.getAllData(tokens, 30)  // 30 days for rolling baseline
-
-          // Merge in webhook-delivered health data (sleep, body battery, heart rate)
-          // Garmin pushes richer health data via webhooks than what the pull API returns
-          const webhookData = await getWebhookHealthData(supabase, profile.id, 30)
-          platformData = mergeWithWebhookData(platformData, webhookData)
-        } else {
-          const tokens = decryptTokens<StravaTokens>(connection.tokens_encrypted, connection.iv)
-          const adapter = new StravaAdapter()
-          platformData = await adapter.getAllData(tokens, 30)  // 30 days for rolling baseline
         }
-        console.log(`Fetched platform data: ${platformData.activities.length} activities, ${platformData.sleep.length} sleep days, ${platformData.dailySummaries.length} daily summaries`)
 
-        // Ingest into canonical store (non-blocking write-through)
-        await ingestPlatformData({
-          supabase,
-          userId: profile.id,
-          provider: connection.platform as 'garmin' | 'strava',
-          platformData,
-        })
+        // Read unified, deduplicated data from canonical store
+        const platformData = await getUnifiedPlatformData(supabase, profile.id, 30)
+        console.log(`Unified platform data: ${platformData.activities.length} activities, ${platformData.sleep.length} sleep days, ${platformData.dailySummaries.length} daily summaries`)
 
         // Check if data is stale — send resync email instead of a plan
         if (isDataStale(platformData.activities)) {

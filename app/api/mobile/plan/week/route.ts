@@ -18,8 +18,8 @@ import { authenticateMobileRequest, isAuthError } from '@/lib/mobile/auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { generateTrainingPlan } from '@/lib/training/planner'
 import { analyzeTrainingData } from '@/lib/training/analyzer'
+import { getUnifiedPlatformData } from '@/lib/data'
 import type { TrainingConfig } from '@/lib/database.types'
-import type { AllPlatformData } from '@/lib/platforms/interface'
 
 const DAYS_ORDER = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 const DAYS_DISPLAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -89,8 +89,8 @@ export async function GET(request: NextRequest) {
 
     const trainingConfig = config as TrainingConfig
 
-    // Build platform data from Apple Health workouts
-    const platformData = await buildAppleHealthPlatformData(adminClient, auth.userId)
+    // Get unified platform data from canonical store (includes all connected providers)
+    const platformData = await getUnifiedPlatformData(adminClient, auth.userId, 30)
     const analysis = analyzeTrainingData(platformData)
     const plan = generateTrainingPlan(trainingConfig, analysis, 'mi')
 
@@ -131,37 +131,4 @@ export async function GET(request: NextRequest) {
       { status: 500 }
     )
   }
-}
-
-async function buildAppleHealthPlatformData(adminClient: any, userId: string): Promise<AllPlatformData> {
-  const since = new Date()
-  since.setDate(since.getDate() - 28)
-
-  const { data: workouts } = await (adminClient as any)
-    .from('apple_health_workouts')
-    .select('*')
-    .eq('user_id', userId)
-    .gte('start_time', since.toISOString())
-    .order('start_time', { ascending: false })
-
-  if (!workouts || workouts.length === 0) {
-    return { activities: [], sleep: [], heartRate: [], dailySummaries: [] }
-  }
-
-  const METERS_TO_MILES = 0.000621371
-  const activities = workouts
-    .filter((w: any) => w.sport_type === 'running')
-    .map((w: any) => ({
-      id: w.source_activity_id,
-      date: new Date(w.start_time),
-      type: 'run' as const,
-      name: w.workout_title || 'Run',
-      distance_miles: (w.distance_meters || 0) * METERS_TO_MILES,
-      duration_minutes: (w.duration_seconds || 0) / 60,
-      avg_hr: w.avg_hr || undefined,
-      max_hr: w.max_hr || undefined,
-      calories: w.active_energy_kcal || undefined,
-    }))
-
-  return { activities, sleep: [], heartRate: [], dailySummaries: [] }
 }

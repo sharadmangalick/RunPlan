@@ -208,11 +208,6 @@ export function normalizeActivityType(rawType: string): ActivityType {
     'HKWorkoutActivityTypeFunctionalStrengthTraining': 'strength',
     'HKWorkoutActivityTypeTraditionalStrengthTraining': 'strength',
     'HKWorkoutActivityTypeCrossTraining': 'strength',
-    'running': 'run',
-    'cycling': 'bike',
-    'swimming': 'swim',
-    'walking': 'walk',
-    'hiking': 'hike',
     'strength': 'strength',
   }
 
