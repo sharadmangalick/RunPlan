@@ -12,6 +12,7 @@ import { isDataStale, generateResyncEmailHtml, generateResyncEmailSubject } from
 import { isRaceJustPassed, generatePostRaceEmailHtml, generatePostRaceEmailSubject } from '@/lib/emails/post-race'
 import { generateTrainingInsights } from '@/lib/training/insights'
 import { calculateUpdatedBaseline } from '@/lib/training/mileage-calculator'
+import { ingestPlatformData } from '@/lib/data'
 import { Resend } from 'resend'
 import type { GarminOAuthTokens, StravaTokens, AllPlatformData } from '@/lib/platforms/interface'
 import type { TrainingConfig, UserProfile, PlatformConnection } from '@/lib/database.types'
@@ -206,6 +207,14 @@ export async function POST(request: NextRequest) {
           platformData = await adapter.getAllData(tokens, 30)  // 30 days for rolling baseline
         }
         console.log(`Fetched platform data: ${platformData.activities.length} activities, ${platformData.sleep.length} sleep days, ${platformData.dailySummaries.length} daily summaries`)
+
+        // Ingest into canonical store (non-blocking write-through)
+        await ingestPlatformData({
+          supabase,
+          userId: profile.id,
+          provider: connection.platform as 'garmin' | 'strava',
+          platformData,
+        })
 
         // Check if data is stale — send resync email instead of a plan
         if (isDataStale(platformData.activities)) {

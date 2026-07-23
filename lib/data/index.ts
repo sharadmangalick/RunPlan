@@ -37,6 +37,12 @@ export {
   hasCanonicalData,
 } from './canonical-store'
 
+// Unified fetch helper
+export {
+  ingestPlatformData,
+  getUnifiedPlatformData,
+} from './fetch'
+
 // Normalizers (provider data → canonical candidates)
 export {
   activityToCandidate,

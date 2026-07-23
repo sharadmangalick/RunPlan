@@ -25,6 +25,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateMobileRequest, isAuthError } from '@/lib/mobile/auth'
 import { createAdminClient } from '@/lib/supabase-server'
+import { ingestActivities } from '@/lib/data'
+import type { ActivityCandidate } from '@/lib/data'
 
 export async function POST(request: NextRequest) {
   const auth = await authenticateMobileRequest(request)
@@ -84,6 +86,33 @@ export async function POST(request: NextRequest) {
         updated_at: new Date().toISOString(),
       })
       .eq('id', auth.userId)
+
+    // Ingest into canonical store for unified deduplication
+    const sportTypeMap: Record<string, string> = {
+      running: 'run', walking: 'walk', cycling: 'bike',
+      swimming: 'swim', hiking: 'hike', strength: 'strength',
+    }
+    const candidates: ActivityCandidate[] = workouts.map((w: any) => ({
+      provider: 'apple_health' as const,
+      source_activity_id: w.source_activity_id,
+      activity_type: sportTypeMap[w.sport_type] || 'other',
+      start_time: new Date(w.start_time),
+      duration_seconds: w.duration_seconds,
+      distance_meters: w.distance_meters || null,
+      avg_hr: w.avg_hr || null,
+      max_hr: w.max_hr || null,
+      elevation_gain_meters: w.elevation_gain_meters || null,
+      avg_pace_seconds_per_km: w.avg_pace_seconds_per_km || null,
+      active_calories: w.active_energy_kcal || null,
+      total_calories: null,
+      avg_cadence: null,
+      perceived_exertion: null,
+      aerobic_training_effect: null,
+      anaerobic_training_effect: null,
+      device_name: null,
+      name: w.workout_title || null,
+    }))
+    await ingestActivities(adminClient, auth.userId, 'apple_health', candidates).catch(() => {})
 
     return NextResponse.json({
       success: true,

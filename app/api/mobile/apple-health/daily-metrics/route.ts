@@ -26,6 +26,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateMobileRequest, isAuthError } from '@/lib/mobile/auth'
 import { createAdminClient } from '@/lib/supabase-server'
+import { ingestDailyMetrics } from '@/lib/data'
+import type { DailyMetricsCandidate } from '@/lib/data'
 
 interface DailyMetric {
   date: string
@@ -82,6 +84,37 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       )
     }
+
+    // Ingest into canonical store for unified deduplication
+    const candidates: DailyMetricsCandidate[] = metrics.map((m: DailyMetric) => ({
+      provider: 'apple_health' as const,
+      date: m.date,
+      steps: m.steps ?? null,
+      total_distance_meters: null,
+      active_minutes: null,
+      vigorous_minutes: null,
+      sedentary_minutes: null,
+      active_calories: m.active_energy_kcal ?? null,
+      total_calories: null,
+      resting_hr: m.resting_hr ?? null,
+      avg_hr: null,
+      max_hr: null,
+      hrv: m.hrv ?? null,
+      total_sleep_seconds: m.sleep_duration_seconds ?? null,
+      deep_sleep_seconds: null,
+      light_sleep_seconds: null,
+      rem_sleep_seconds: null,
+      awake_seconds: null,
+      sleep_score: null,
+      stress_level: null,
+      body_battery_high: null,
+      body_battery_low: null,
+      body_battery_charged: null,
+      body_battery_drained: null,
+      vo2max: null,
+      fitness_level: null,
+    }))
+    await ingestDailyMetrics(adminClient, auth.userId, 'apple_health', candidates).catch(() => {})
 
     return NextResponse.json({
       success: true,
