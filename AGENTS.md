@@ -52,6 +52,13 @@ This ensures future sessions always have accurate context. Small, incremental up
 ## Architecture Quick Reference
 
 ### Key Directories
+- `/lib/data/` — Unified data layer (multi-provider deduplication + canonical store)
+  - `deduplication.ts` — Fuzzy matching engine (time window + distance + type), field-level merge with provider priority
+  - `ingestion.ts` — Unified pipeline: normalize → deduplicate → upsert to canonical tables
+  - `canonical-store.ts` — Read layer: `getCanonicalData()` returns `AllPlatformData` from deduplicated DB
+  - `normalizers.ts` — Convert provider-specific formats to canonical `ActivityCandidate` / `DailyMetricsCandidate`
+  - `index.ts` — Barrel export
+  - `__tests__/deduplication.test.ts` — Unit tests for dedup logic
 - `/lib/platforms/` — Platform adapters (factory pattern with `PlatformAdapter` interface)
   - `garmin/` — Garmin Connect OAuth + Health/Activity API, `webhook-data.ts` reads pushed health data from `garmin_webhook_deliveries`, `webhook-routing.ts` resolves an incoming webhook's Garmin user id to a `platform_connections` row (used by every handler under `/app/api/webhooks/garmin/`)
   - `strava/` — Strava OAuth + API
@@ -104,7 +111,7 @@ This ensures future sessions always have accurate context. Small, incremental up
 - RLS enabled on all tables
 - Server: `/lib/supabase-server.ts` | Client: `/lib/supabase-browser.ts` | API: `/lib/supabase.ts`
 - Table naming: snake_case, UUIDs for PKs, `created_at`/`updated_at` timestamps
-- Key tables: `user_profiles`, `platform_connections`, `training_configs`, `plan_history`, `apple_health_workouts`, `apple_health_daily_metrics`, `workout_feedback`
+- Key tables: `user_profiles`, `platform_connections`, `training_configs`, `plan_history`, `apple_health_workouts`, `apple_health_daily_metrics`, `workout_feedback`, `canonical_activities`, `canonical_daily_metrics`
 - **New tables (from Oct 30, 2026) require explicit GRANTs** — Supabase no longer auto-exposes `public` schema tables to the Data API. Every new-table migration must include `GRANT SELECT, INSERT, UPDATE, DELETE ON public.<table> TO authenticated, service_role;` (and `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;` if using sequences) in addition to the usual RLS policies, or supabase-js / PostgREST won't see the table.
 
 ### Styling
