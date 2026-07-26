@@ -1,12 +1,12 @@
 export default function EmailPreviewSection() {
   return (
-    <section className="relative z-10 py-24 px-6 border-t border-orange-100 bg-gradient-to-b from-orange-50/50 to-blue-50/50">
+    <section className="relative z-10 py-24 px-6 border-t border-purple-500/20">
       <div className="max-w-6xl mx-auto">
         <div className="text-center mb-16">
-          <h2 className="text-4xl md:text-5xl font-bold text-slate-900 mb-4">
+          <h2 className="text-4xl md:text-5xl font-bold text-white mb-4">
             See What You'll Get Every Week
           </h2>
-          <p className="text-slate-700 text-lg max-w-2xl mx-auto">
+          <p className="text-slate-400 text-lg max-w-2xl mx-auto">
             No app to check, no spreadsheets to maintain. Just a clean, actionable training plan delivered to your inbox every Sunday morning.
           </p>
         </div>
