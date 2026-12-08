@@ -25,6 +25,22 @@ Recreational runners who use Garmin and want practical guidance without managing
 
 The intended outcome is simple: less time interpreting charts and more confidence about the next week of running.
 
+## See the experience
+
+These excerpts show the real product using fictional runner data, not a customer's account.
+
+### Weekly email
+
+Personalized changes come first, followed by training context and a day-by-day plan.
+
+![Sample weekly email with runner-specific adjustments, a training recap, recovery context, and the start of the weekly schedule. All data is fictional.](docs/images/runplan-weekly-email.png)
+
+### Dashboard
+
+Review weekly volume, adjust training intensity, and understand the recovery signals behind the plan.
+
+![Sample dashboard plan view showing weekly mileage, intensity controls, recovery measurements, personalized adjustments, and workouts. All data is fictional.](docs/images/runplan-dashboard.png)
+
 ## Product decisions and intended outcomes
 
 | Decision | Why it matters for the runner |
@@ -55,6 +71,8 @@ The product's success criteria center on user outcomes:
 - **Trust:** The runner can understand the recommendations and see whether the supporting data is current or incomplete.
 - **Consistency:** Weekly plans arrive predictably and agree across email and the dashboard.
 - **Ongoing value:** Runners continue using the plans because they help make training decisions, not simply because an email was opened.
+
+Usage measurement records when a plan is actually shown and when loading fails. Alongside onboarding milestones, this supports measuring first observed plan success and return visits over time, rather than treating email opens as evidence of usefulness.
 
 ## Explore RunPlan
 

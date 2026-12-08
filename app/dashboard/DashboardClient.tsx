@@ -20,6 +20,8 @@ import type { DistanceUnit } from '@/lib/platforms/interface'
 import { STRAVA_RETIREMENT_MESSAGE } from '@/lib/platforms/retirement'
 import DataFreshnessCard from '@/components/DataFreshnessCard'
 import type { DataFreshness } from '@/lib/data/freshness'
+import PlanViewTracker from '@/components/PlanViewTracker'
+import { trackPlanLoadFailed } from '@/lib/analytics'
 
 type OnboardingStatus = 'not_started' | 'platform_connected' | 'goals_set' | 'completed' | 'skipped'
 
@@ -205,6 +207,7 @@ export default function DashboardClient() {
       }
     } catch (err) {
       console.error('Error loading cached plan:', err)
+      trackPlanLoadFailed('dashboard')
       setPlanError(err instanceof Error ? err.message : 'Unable to verify the latest plan')
     }
   }
@@ -225,6 +228,7 @@ export default function DashboardClient() {
       }
 
       const data = await response.json()
+      if (!data.plan?.daily_plan?.length) throw new Error('No training plan is available yet. Please try again.')
       setCurrentPlan({
         plan: data.plan,
         analysis: data.analysis,
@@ -233,6 +237,7 @@ export default function DashboardClient() {
         dataFreshness: data.dataFreshness,
       })
     } catch (err) {
+      trackPlanLoadFailed('dashboard')
       setPlanError(err instanceof Error ? err.message : 'Failed to generate plan')
     } finally {
       setPlanLoading(false)
@@ -407,7 +412,7 @@ export default function DashboardClient() {
       {/* Header */}
       <header className="bg-gradient-to-r from-orange-500 via-pink-500 to-purple-600 shadow-lg">
         <div className="max-w-4xl mx-auto px-4 py-6 flex items-center justify-between">
-          <h1 className="text-xl font-bold text-white">Fitness Weekly Email</h1>
+          <h1 className="text-xl font-bold text-white">RunPlan</h1>
           <div className="flex items-center gap-4">
             <span className="text-white/90">{user?.email}</span>
             <button
@@ -700,6 +705,7 @@ export default function DashboardClient() {
             {currentPlan && (
               <div>
               <DataFreshnessCard data={currentPlan.dataFreshness} />
+              <PlanViewTracker surface="dashboard" enabled={!showOnboarding && currentPlan.plan.daily_plan.length > 0}>
               <TrainingPlanView
                 plan={currentPlan.plan}
                 analysis={currentPlan.analysis}
@@ -712,6 +718,7 @@ export default function DashboardClient() {
                 distanceUnit={distanceUnit}
                 insights={currentPlan.insights}
               />
+              </PlanViewTracker>
               </div>
             )}
 

@@ -118,6 +118,10 @@ This ensures future sessions always have accurate context. Small, incremental up
 - `/lib/dates.ts` — Explicit IANA-zone local dates and Monday-based calendar helpers; Sunday previews next week while today's workout uses the current week
 - `/lib/database.generated.ts` — Supabase-generated schema (`supabase gen types typescript --linked`); `database.types.ts` preserves application enum types on top of generated tables/relationships
 - `/components/` — React components (most are `'use client'`)
+- `/components/PlanViewTracker.tsx` — Records one plan view per mounted surface only when actual plan content intersects the viewport; disable dashboard tracking behind the onboarding overlay. Refreshes/rerenders do not create extra views.
+- `/lib/analytics.ts` — Privacy-minimal plan-view/load-failure events and queued analytics identification; preserve early events before the Google tag loads. No health readings, workout details, goals, plan payloads, emails or error text in event parameters.
+- `/lib/__tests__/analytics.test.ts` — Analytics queue ordering, existing transport reuse, disabled configuration and server-rendering regressions.
+- `/docs/images/` — README portfolio screenshots from the actual email renderer and dashboard with consistently analyzed fictional data. Keep the sample labels visible; never publish real account or health data.
 - `/app/api/` — API routes (Next.js App Router)
 - `/app/api/mobile/` — Mobile API endpoints (Bearer token auth via `lib/mobile/auth.ts`)
   - `auth/apple/` — Apple Sign In token exchange
@@ -178,6 +182,10 @@ This ensures future sessions always have accurate context. Small, incremental up
 ### Analytics
 - Google Analytics via `/components/GoogleAnalytics.tsx`
 - Track: page views, CTA clicks, signup completion, platform connections
+- Plan outcomes: `plan_viewed` and `plan_load_failed`, with only `surface: dashboard | onboarding`. Existing pseudonymous `user_id` associates visits across sessions; identification does not emit another page view. Tracking is disabled without `NEXT_PUBLIC_GA_MEASUREMENT_ID`.
+- A view requires a nonempty plan and visible plan content, not a successful dashboard request, refresh, failed load or background dashboard behind onboarding. Onboarding rejects empty successful responses and clears old errors on retry.
+- Activation: count the first observed `plan_viewed` for newly onboarded users, using the existing onboarding cohort. Existing users' first event after rollout is not proof of a first-ever plan. Returning usage: distinct identified users viewing plans on multiple days/weeks in the analytics reporting time zone; collapse surfaces and refreshes within the same reporting period. A view is not proof of following a workout or improved fitness.
+- Delivery outcomes remain in the operational email records; do not treat acceptance, delivery or opens as plan usage. The README describes success criteria, not unmeasured adoption/retention results.
 
 ---
 

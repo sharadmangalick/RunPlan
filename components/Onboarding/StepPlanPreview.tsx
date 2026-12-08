@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react'
 import type { TrainingPlan, DayPlan } from '@/lib/training/planner'
+import PlanViewTracker from '@/components/PlanViewTracker'
+import { trackPlanLoadFailed } from '@/lib/analytics'
 
 interface StepPlanPreviewProps {
   onComplete: () => void
@@ -20,21 +22,21 @@ export default function StepPlanPreview({ onComplete, loading = false }: StepPla
   const loadPlan = async () => {
     try {
       setPlanLoading(true)
+      setError(null)
       const response = await fetch('/api/generate-plan', {
         method: 'POST',
       })
 
-      if (response.ok) {
+      if (!response.ok) {
         const data = await response.json()
-        if (data.plan) {
-          setPlan(data.plan)
-        }
-      } else {
-        const data = await response.json()
-        setError(data.error || 'Failed to generate plan')
+        throw new Error(data.error || 'Failed to generate plan')
       }
+      const data = await response.json()
+      if (!data.plan?.daily_plan?.length) throw new Error('No training plan is available yet. Please try again.')
+      setPlan(data.plan)
     } catch (err) {
-      setError('Failed to load plan')
+      trackPlanLoadFailed('onboarding')
+      setError(err instanceof Error ? err.message : 'Failed to load plan')
     } finally {
       setPlanLoading(false)
     }
@@ -71,7 +73,7 @@ export default function StepPlanPreview({ onComplete, loading = false }: StepPla
   }
 
   return (
-    <div className="space-y-6">
+    <PlanViewTracker surface="onboarding" className="space-y-6">
       {/* Celebration Header */}
       <div className="text-center animate-success">
         <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -167,6 +169,6 @@ export default function StepPlanPreview({ onComplete, loading = false }: StepPla
           {loading ? 'Finishing Setup...' : 'Start Training'}
         </button>
       </div>
-    </div>
+    </PlanViewTracker>
   )
 }
