@@ -5,10 +5,16 @@ import { sendWelcomeEmails } from '@/lib/emails/welcome'
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url)
   const code = requestUrl.searchParams.get('code')
+  const recovering = requestUrl.searchParams.get('next') === '/reset-password'
+  const failed = () => NextResponse.redirect(new URL(recovering ? '/forgot-password?error=invalid_link' : '/login?error=auth_callback',request.url))
+
+  if (!code || requestUrl.searchParams.has('error')) return failed()
 
   if (code) {
     const supabase = await createServerClient()
-    const { data } = await supabase.auth.exchangeCodeForSession(code)
+    const { data,error } = await supabase.auth.exchangeCodeForSession(code)
+    if (error || !data?.user) return failed()
+    if (recovering) return NextResponse.redirect(new URL('/reset-password',request.url))
 
     // Send welcome email for new OAuth users (created within the last 60 seconds)
     if (data?.user) {

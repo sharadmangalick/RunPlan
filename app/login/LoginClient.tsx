@@ -1,15 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter,useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createBrowserClient } from '@/lib/supabase-browser'
 import { trackLoginCompleted } from '@/components/GoogleAnalytics'
 
 export default function LoginClient() {
+  const params = useSearchParams()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(() => params.get('error') === 'auth_callback' ? 'That sign-in link is invalid or expired. Please sign in again.' : null)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [appleLoading, setAppleLoading] = useState(false)
@@ -152,12 +153,18 @@ export default function LoginClient() {
             <input
               id="password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="input-field"
               placeholder="Your password"
               required
             />
+            <div className="mt-2 text-right">
+              <Link href="/forgot-password" className="text-sm font-semibold text-orange-600 hover:text-orange-700 hover:underline">
+                Forgot password?
+              </Link>
+            </div>
           </div>
 
           <button
