@@ -145,15 +145,17 @@ export class GarminAdapter implements FitnessPlatform {
   private normalizeDailySummary(date: string, raw: GarminDailyStatsRaw): DailySummary {
     return {
       date,
-      steps: raw.steps || 0,
+      steps: raw.steps,
       total_distance_miles: raw.distanceInMeters
         ? metersToMiles(raw.distanceInMeters)
         : undefined,
       active_calories: raw.activeKilocalories,
-      total_calories: raw.bmrKilocalories,
+      total_calories: raw.bmrKilocalories != null && raw.activeKilocalories != null
+        ? raw.bmrKilocalories + raw.activeKilocalories
+        : undefined,
       sedentary_minutes: undefined,
-      active_minutes: raw.activeTimeInSeconds ? Math.round(raw.activeTimeInSeconds / 60) : undefined,
-      vigorous_minutes: raw.vigorousIntensityDurationInSeconds
+      active_minutes: raw.activeTimeInSeconds != null ? Math.round(raw.activeTimeInSeconds / 60) : undefined,
+      vigorous_minutes: raw.vigorousIntensityDurationInSeconds != null
         ? Math.round(raw.vigorousIntensityDurationInSeconds / 60)
         : undefined,
       stress_level: raw.averageStressLevel,

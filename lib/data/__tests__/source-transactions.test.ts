@@ -22,7 +22,7 @@ beforeAll(async () => {
     CREATE TABLE public.generated_plans(user_id uuid PRIMARY KEY, plan_json jsonb);
     CREATE TABLE public.plan_history(user_id uuid, week_start_date date);
     CREATE TABLE public.training_configs(user_id uuid);
-    CREATE TABLE public.platform_connections(user_id uuid);
+    CREATE TABLE public.platform_connections(user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE, status text DEFAULT 'active' CONSTRAINT platform_connections_status_check CHECK (status IN ('active','expired','error')));
     CREATE TABLE public.garmin_webhook_deliveries(id uuid, processed boolean DEFAULT false);
   `)
   await db.exec(migration('20260723100000_canonical_data_tables.sql'))
@@ -30,6 +30,7 @@ beforeAll(async () => {
   await db.exec(migration('20260521120000_apple_health_daily_metrics.sql'))
   await db.exec('ALTER TABLE public.plan_history ENABLE ROW LEVEL SECURITY; CREATE POLICY "Service role can manage plan history" ON public.plan_history FOR ALL USING (true) WITH CHECK (true)')
   await db.exec(migration('20261208010000_correctness_sources.sql'))
+  await db.exec(migration('20261208020000_connection_deregistration_status.sql'))
 }, 30000)
 beforeEach(async () => {
   await db.exec('DELETE FROM auth.users; DELETE FROM public.fitness_data_state; DELETE FROM public.generated_plans;')
@@ -38,6 +39,11 @@ beforeEach(async () => {
 afterAll(async () => { await db?.close() })
 
 describe('transactional canonical sources', () => {
+  it('can persist Garmin deregistration against the migrated connection constraint', async () => {
+    await db.query('INSERT INTO public.platform_connections(user_id) VALUES ($1)', [uid])
+    await db.query('UPDATE public.platform_connections SET status = $1 WHERE user_id = $2', ['deregistered',uid])
+    expect((await db.query('SELECT status FROM public.platform_connections')).rows).toEqual([{ status:'deregistered' }])
+  })
   it('durably queues raw Apple corrections without resetting worker acknowledgements', async () => {
     await db.query('INSERT INTO apple_health_daily_metrics(user_id,date,steps,canonical_processed) VALUES ($1,$2,1000,true)',[uid,'2026-01-01'])
     expect((await db.query('SELECT canonical_processed FROM apple_health_daily_metrics')).rows).toEqual([{ canonical_processed:false }])
