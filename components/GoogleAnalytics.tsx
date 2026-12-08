@@ -3,6 +3,7 @@
 import Script from 'next/script'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, Suspense } from 'react'
+import { identifyAnalyticsUser } from '@/lib/analytics'
 
 const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID
 
@@ -85,9 +86,7 @@ export function trackDonation(amount: number) {
 
 // Set user ID for cross-session tracking
 export function setUserId(userId: string) {
-  if (typeof window !== 'undefined' && window.gtag && GA_MEASUREMENT_ID) {
-    window.gtag('config', GA_MEASUREMENT_ID, { user_id: userId })
-  }
+  identifyAnalyticsUser(userId)
 }
 
 // Onboarding funnel events
