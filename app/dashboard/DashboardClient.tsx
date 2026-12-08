@@ -18,6 +18,8 @@ import type { Insight } from '@/lib/training/adaptations'
 import { setUserId, trackPlatformConnection } from '@/components/GoogleAnalytics'
 import type { DistanceUnit } from '@/lib/platforms/interface'
 import { STRAVA_RETIREMENT_MESSAGE } from '@/lib/platforms/retirement'
+import DataFreshnessCard from '@/components/DataFreshnessCard'
+import type { DataFreshness } from '@/lib/data/freshness'
 
 type OnboardingStatus = 'not_started' | 'platform_connected' | 'goals_set' | 'completed' | 'skipped'
 
@@ -41,6 +43,7 @@ interface GeneratedPlanData {
   analysis: AnalysisResults
   generatedAt: string
   insights?: Insight[]
+  dataFreshness?: DataFreshness
 }
 
 // Map error codes to user-friendly messages
@@ -193,11 +196,16 @@ export default function DashboardClient() {
             analysis: data.analysis,
             generatedAt: data.generatedAt,
             insights: data.insights,
+            dataFreshness: data.dataFreshness,
           })
         }
+      } else {
+        const data = await response.json()
+        throw new Error(data.error || 'Unable to verify the latest plan')
       }
     } catch (err) {
       console.error('Error loading cached plan:', err)
+      setPlanError(err instanceof Error ? err.message : 'Unable to verify the latest plan')
     }
   }
 
@@ -222,6 +230,7 @@ export default function DashboardClient() {
         analysis: data.analysis,
         generatedAt: data.generatedAt,
         insights: data.insights,
+        dataFreshness: data.dataFreshness,
       })
     } catch (err) {
       setPlanError(err instanceof Error ? err.message : 'Failed to generate plan')
@@ -689,6 +698,8 @@ export default function DashboardClient() {
             )}
 
             {currentPlan && (
+              <div>
+              <DataFreshnessCard data={currentPlan.dataFreshness} />
               <TrainingPlanView
                 plan={currentPlan.plan}
                 analysis={currentPlan.analysis}
@@ -701,6 +712,7 @@ export default function DashboardClient() {
                 distanceUnit={distanceUnit}
                 insights={currentPlan.insights}
               />
+              </div>
             )}
 
             {!currentPlan && !planLoading && !planError && (

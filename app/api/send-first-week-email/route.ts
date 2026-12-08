@@ -25,11 +25,11 @@ export async function POST() {
     if (connectionError) throw new Error(`Failed to check Garmin connection: ${connectionError.message}`)
     if (!connection) return NextResponse.json({ error:'No active platform connection' },{ status:404 })
     await syncUserFitnessData(db,user.id)
-    const { profile,config,platformData,analysis,plan } = await getTrainingContext(db,user.id,{ upcomingOnSunday:false })
+    const { profile,config,platformData,analysis,plan,dataFreshness } = await getTrainingContext(db,user.id,{ upcomingOnSunday:false })
     const dashboardUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'}/dashboard`
     return response(await deliverEmail(db,{ userId:user.id,type:'first_week',platform:'garmin',note:'first_week',payload:{
       from:'RunPlan <noreply@runplan.fun>',to:profile.email,subject:generateFirstWeekEmailSubject(profile.name),
-      html:generateFirstWeekEmailHtml(profile,config,analysis,plan,platformData,dashboardUrl,'garmin',profile.distance_unit || 'mi'),
+      html:generateFirstWeekEmailHtml(profile,config,analysis,plan,platformData,dashboardUrl,'garmin',profile.distance_unit || 'mi',dataFreshness),
     } }))
   } catch (error) {
     console.error('First week email failed',error)

@@ -263,7 +263,7 @@ export async function POST(request: NextRequest) {
 
         // Generate training insights
         const trainingInsights = generateTrainingInsights({
-          platformData,
+          platformData:context.platformData,
           analysis,
           priorWeekPlan,
           platform: connection.platform as 'garmin',
@@ -273,8 +273,8 @@ export async function POST(request: NextRequest) {
         // Generate email
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'
         const goalsUrl = `${appUrl}/dashboard`
-        const emailHtml = generateEmailHtml(profile, config, analysis, plan, platformData, goalsUrl, connection.platform as 'garmin', distanceUnit, adaptations.insights, trainingInsights)
-        const emailSubject = generateEmailSubject(config,profile.timezone)
+        const emailHtml = generateEmailHtml(context.profile,context.config,analysis,plan,context.platformData,goalsUrl,connection.platform as 'garmin',context.profile.distance_unit || 'mi',adaptations.insights,trainingInsights,context.dataFreshness)
+        const emailSubject = generateEmailSubject(context.config,context.profile.timezone)
 
         console.log(`Sending email to: ${profile.email}`)
         console.log(`Subject: ${emailSubject}`)

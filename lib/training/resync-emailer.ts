@@ -7,6 +7,7 @@
 
 import type { UserProfile } from '../database.types'
 import type { Activity, AllPlatformData } from '../platforms/interface'
+import { measuredDailyDates } from '@/lib/data/freshness'
 
 const STALE_DATA_THRESHOLD_DAYS = 14
 
@@ -21,11 +22,11 @@ export function isDataStale(data: AllPlatformData | Activity[]): boolean {
 
   let mostRecentActivity = activities.reduce((latest, activity) => {
     const activityTime = new Date(activity.date).getTime()
-    return activityTime > latest ? activityTime : latest
+    return activityTime <= now && activityTime > latest ? activityTime : latest
   }, 0)
   if (!Array.isArray(data)) {
-    for (const reading of [...data.sleep, ...data.heartRate, ...data.dailySummaries, ...(data.vo2max || [])]) {
-      const date = new Date(reading.date).getTime()
+    for (const reading of measuredDailyDates(data)) {
+      const date = new Date(reading).getTime()
       if (date <= now && date > mostRecentActivity) mostRecentActivity = date
     }
     for (const date of data.coverage?.completeDates || []) {
@@ -52,15 +53,14 @@ export function generateResyncEmailHtml(
   if (!platforms.length) throw new Error('No supported platform to reconnect')
   const platformLabel = 'Garmin Connect'
   const accountWord = 'account'
-  const connectionWord = 'connection needs'
-  const ctaLabel = 'Reconnect Garmin Connect'
+  const ctaLabel = 'Review Your Data Status'
 
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reconnect Your ${platformLabel} ${accountWord}</title>
+  <title>Review Your Fitness Data</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #f7f7f7; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f7f7f7; padding: 32px 16px;">
@@ -70,7 +70,7 @@ export function generateResyncEmailHtml(
           <!-- Header -->
           <tr>
             <td style="background: linear-gradient(135deg, #f97316, #ef4444); padding: 32px; text-align: center;">
-              <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700;">🔄 Time to Reconnect</h1>
+              <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700;">🔄 Recent Data Is Missing</h1>
             </td>
           </tr>
           <!-- Body -->
@@ -80,10 +80,10 @@ export function generateResyncEmailHtml(
                 Hey ${firstName},
               </p>
               <p style="font-size: 16px; color: #374151; line-height: 1.6; margin: 0 0 16px;">
-                We haven't received any new activity data from your ${platformLabel} ${accountWord} in over 2 weeks. Without recent data, your training plans won't reflect your actual fitness.
+                We haven't found recent imported fitness measurements or confirmed activity coverage from your ${platformLabel} ${accountWord} in over 2 weeks. We cannot confidently tailor a new plan from current data.
               </p>
               <p style="font-size: 16px; color: #374151; line-height: 1.6; margin: 0 0 24px;">
-                This usually happens when your ${platformLabel} ${connectionWord} to be refreshed. It only takes a moment to fix:
+                Sync your device with Garmin Connect, then review the received and processed timestamps on your dashboard. Reconnect only if authorization needs attention; an inactive running week alone does not mean your connection is broken.
               </p>
               <!-- CTA Button -->
               <table width="100%" cellpadding="0" cellspacing="0">
@@ -96,10 +96,10 @@ export function generateResyncEmailHtml(
                 </tr>
               </table>
               <p style="font-size: 14px; color: #6b7280; line-height: 1.6; margin: 0 0 8px;">
-                Once reconnected, your next weekly email will include a fresh, personalized plan based on your latest training.
+                Your next plan can use updated measurements once they have arrived and been successfully imported. Reconnecting alone does not confirm that new data is available.
               </p>
               <p style="font-size: 14px; color: #6b7280; line-height: 1.6; margin: 0;">
-                If you've been taking a break from running, no worries — reconnect when you're ready and we'll adjust your plan accordingly.
+                If you've been taking a break from running, no worries. Confirmed coverage and recent daily measurements help us distinguish a real rest period from missing data.
               </p>
             </td>
           </tr>

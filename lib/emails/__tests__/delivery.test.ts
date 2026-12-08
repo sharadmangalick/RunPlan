@@ -80,6 +80,12 @@ function harness() {
 }
 afterEach(() => { vi.unstubAllGlobals();vi.unstubAllEnvs() })
 describe('shared email delivery',() => {
+  it('never retries a different pending delivery when an operator action targets an outdated claim',async () => {
+    const { db,seed,provider } = harness()
+    seed('weekly',{ id:'new-claim' })
+    await expect(resumeEmail(db,'user','weekly','old-claim')).rejects.toThrow('Pending delivery changed')
+    expect(provider).not.toHaveBeenCalled()
+  })
   it('awaits both welcome receipts and retries only the unfinished message after a partial failure',async () => {
     const { db,state,requests } = harness()
     const user = { id:'user',email:input.payload.to,name:'Runner <name>' }

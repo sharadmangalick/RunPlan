@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import ReliabilityOperations from './ReliabilityOperations'
 
 interface OAuthFailure {
   flow_id: string
@@ -154,6 +155,7 @@ export default function AdminDashboard({ data }: { data: AdminData }) {
 
   return (
     <div className="space-y-8">
+      <ReliabilityOperations />
       {/* Overview Section */}
       <section>
         <h2 className="text-lg font-semibold text-gray-900 mb-4">Overview</h2>

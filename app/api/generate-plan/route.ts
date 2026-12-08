@@ -13,7 +13,7 @@ async function respond(request?: NextRequest) {
     if (request) await syncUserFitnessData(supabase,user.id)
     const context = await getTrainingContext(supabase,user.id,{ force:request ? new URL(request.url).searchParams.get('force') === 'true' : false })
     return NextResponse.json({ plan:context.plan,analysis:context.analysis,cached:context.cached,generatedAt:context.generatedAt,insights:context.insights,
-      weekStart:context.weekStart,inputVersion:context.inputVersion })
+      weekStart:context.weekStart,inputVersion:context.inputVersion,dataFreshness:context.dataFreshness })
   } catch (failure) {
     console.error('Shared plan request failed',failure)
     if (!request && failure instanceof MissingTrainingConfigError) return NextResponse.json({ plan:null,cached:false })

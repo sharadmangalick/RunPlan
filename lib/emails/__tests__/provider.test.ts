@@ -1,9 +1,23 @@
 import { afterEach,describe,expect,it,vi } from 'vitest'
-import { sendEmail } from '../provider'
+import { sendEmail,verifyEmailReceipt } from '../provider'
 
 const payload = { from:'sender@example.com',to:'runner@example.com',subject:'Signup',text:'Plain-text admin notification' }
 afterEach(() => { vi.unstubAllGlobals();vi.unstubAllEnvs() })
 describe('shared email provider transport',() => {
+  it('verifies an existing exact receipt with GET only, without sending a message',async () => {
+    vi.stubEnv('RESEND_API_KEY','test-key')
+    const created = new Date(Date.now() - 24 * 3600000).toISOString()
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id:'receipt',...payload,to:[payload.to],created_at:created })))
+    vi.stubGlobal('fetch',fetch)
+    await expect(verifyEmailReceipt('receipt',payload,created)).resolves.toBeUndefined()
+    expect(fetch).toHaveBeenCalledWith('https://api.resend.com/emails/receipt',expect.objectContaining({ method:'GET' }))
+  })
+  it.each([{ to:['other@example.com'] },{ subject:'Other message' },{ text:'Changed content' },{ from:'other@example.com' },{ created_at:'2000-01-01T00:00:00Z' },{ created_at:new Date().toISOString() }])('refuses mismatched receipt data: %j',async changes => {
+    vi.stubEnv('RESEND_API_KEY','test-key')
+    const created = new Date(Date.now() - 48 * 3600000).toISOString()
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({ id:'receipt',...payload,to:[payload.to],created_at:created,...changes }))))
+    await expect(verifyEmailReceipt('receipt',payload,created)).rejects.toThrow('does not match')
+  })
   it('supports text messages with the exact idempotency key and requires a real receipt',async () => {
     vi.stubEnv('RESEND_API_KEY','test-key')
     const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id:'receipt' })))
