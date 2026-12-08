@@ -5,6 +5,21 @@ import { GarminAdapter } from '../adapter'
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 describe('Garmin pull response handling', () => {
+  it('adds the server-only partner pull token to data reads, not identity reads or logs',async () => {
+    vi.stubEnv('GARMIN_PULL_TOKEN','private+pull/token&value')
+    const info = vi.spyOn(console,'info').mockImplementation(() => {})
+    const fetch = vi.fn(async (input:RequestInfo | URL) => new Response(JSON.stringify(String(input).includes('/user/id') ? { userId:'wellness-id' } : [])))
+    vi.stubGlobal('fetch',fetch)
+    try {
+      const client = new GarminOAuthClient('access')
+      await client.getActivities(1);await client.getSleepData(1);await client.getDailySummaries(1)
+      await client.getUserId(AbortSignal.timeout(1000))
+      const urls = fetch.mock.calls.map(([url]) => new URL(String(url)))
+      expect(urls.slice(0,3).every(url => url.searchParams.get('token') === 'private+pull/token&value')).toBe(true)
+      expect(urls[3].searchParams.has('token')).toBe(false)
+      expect(JSON.stringify(info.mock.calls)).not.toContain('private+pull')
+    } finally { info.mockRestore() }
+  })
   it('resolves the Wellness identity even when token exchange returns a different OAuth subject',async () => {
     vi.stubEnv('GARMIN_CLIENT_ID','client');vi.stubEnv('GARMIN_CLIENT_SECRET','secret');vi.stubEnv('NEXT_PUBLIC_GARMIN_REDIRECT_URI','https://example.test/callback')
     const fetch = vi.fn(async (_url:RequestInfo | URL,options?:RequestInit) => new Response(JSON.stringify(options?.method === 'POST'
