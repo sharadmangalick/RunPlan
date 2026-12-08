@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import { StravaAdapter } from '../adapter'
 import { getStravaSyncData } from '../sync'
-import { decryptTokens, encryptTokens } from '@/lib/encryption'
+import { freshConnectionTokens } from '@/lib/platforms/refresh'
 
-vi.mock('@/lib/encryption')
+vi.mock('@/lib/platforms/refresh')
 const tokens = { access_token:'access',refresh_token:'refresh',expires_at:Math.floor(new Date('2026-12-08T16:00:00Z').getTime() / 1000),athlete_id:42 }
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-07T16:00:00Z')) })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers() })
@@ -20,21 +20,17 @@ describe('single-snapshot Strava sync', () => {
     expect(data.dailySummaries[0].steps).toBeUndefined()
   })
   it('surfaces provider failures instead of returning an empty history', async () => {
-    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('unavailable',{ status:503 })))
-    await expect(new StravaAdapter().getAllData(tokens,30)).rejects.toThrow('503')
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('forbidden',{ status:403 })))
+    await expect(new StravaAdapter().getAllData(tokens,30)).rejects.toThrow('403')
   })
-  it('saves refreshed credentials before fetching and retains the athlete identity', async () => {
-    vi.mocked(decryptTokens).mockReturnValue({ ...tokens,expires_at:0 })
-    vi.mocked(encryptTokens).mockReturnValue({ tokens_encrypted:'rotated',iv:'iv' })
-    vi.spyOn(StravaAdapter.prototype,'refreshTokens').mockResolvedValue({ success:true,tokens:{ ...tokens,athlete_id:0,access_token:'new' } })
-    const fetch = vi.fn().mockResolvedValue(new Response(null,{ status:204 }))
+  it('fetches only with credentials from the distributed refresh service', async () => {
+    vi.mocked(freshConnectionTokens).mockResolvedValue({ ...tokens,access_token:'new' })
     vi.spyOn(StravaAdapter.prototype,'getAllData').mockImplementation(async refreshed => {
-      expect(fetch).toHaveBeenCalledOnce()
       expect(refreshed).toMatchObject({ access_token:'new',athlete_id:42 })
       return { activities:[],sleep:[],heartRate:[],dailySummaries:[] }
     })
-    const db = createClient('https://example.supabase.co','test',{ global:{ fetch } })
+    const db = createClient('https://example.supabase.co','test')
     await getStravaSyncData(db,'user',{ id:'connection',tokens_encrypted:'old',iv:'old' })
-    expect(encryptTokens).toHaveBeenCalledWith(expect.objectContaining({ access_token:'new',athlete_id:42 }))
+    expect(freshConnectionTokens).toHaveBeenCalledWith(db,'user','connection','strava',expect.any(Function),expect.any(Function))
   })
 })

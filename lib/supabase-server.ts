@@ -1,23 +1,19 @@
 import { createClient } from '@supabase/supabase-js'
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs'
+import { createServerClient as createSSRClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { normalizeSessionCookies } from './auth/session-cookies'
 import type { Database } from './database.types'
 
-// Server-side Supabase client (for Server Components)
-export const createServerClient = () => {
-  const cookieStore = cookies()
-  return createServerComponentClient<Database>({ cookies: () => cookieStore })
-}
-
-// Admin client with service role key (for cron jobs, bypasses RLS)
-export const createAdminClient = () => {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!
-
-  return createClient<Database>(supabaseUrl, supabaseServiceKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false
-    }
+export const createServerClient = async () => {
+  const store = await cookies()
+  return createSSRClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
+    cookies:{
+      getAll:() => normalizeSessionCookies(store.getAll()),
+      setAll:values => { values.forEach(({ name,value,options }) => store.set(name,value,options)) },
+    },
   })
 }
+
+export const createAdminClient = () => createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
+  auth:{ autoRefreshToken:false,persistSession:false },
+})

@@ -17,8 +17,9 @@ The correctness rollout now adds transactional, correction-aware source imports 
 Prioritize the remaining reliability work before iOS or speed-work expansion:
 - **Source-level freshness and alerting:** record last delivery, successful ingestion, and last activity separately; distinguish a broken sync from a runner taking a break. Alert on failed cron runs and ingestion errors.
 - **Operational ingestion visibility:** scheduled canonical ingestion and retries are implemented; add dead-letter alerting, source-specific dashboards and delivery-to-ingestion latency monitoring.
-- **Email delivery idempotency:** local day/time eligibility is implemented; add an atomic send claim/provider idempotency key rather than only a history pre-check, and offer Monday delivery for a complete Monday-Sunday recap.
-- **Dependency maintenance:** `package.json` still pins Next.js 14.0.4. Plan and validate a supported-framework upgrade before expanding the mobile/API surface.
+- **Email delivery operations:** authenticated manual targets, distributed send claims, frozen Resend idempotency keys and atomic receipt/history are implemented. Add an operator reconciliation UI for ambiguous sends outside the safe retry window; offer Monday delivery for a complete recap.
+- **Dependency maintenance:** upgraded to supported Next.js 16 / React 19 / Node 24 and maintained Supabase SSR, with CI regression gates. Keep supported patches current and address remaining legacy UI lint warnings separately.
+- **Connection operations:** cross-request OAuth refreshes are serialized and fenced against reconnects; provider reads now have bounded backoff and canonical reads paginate. Next add source-specific freshness dashboards and reconnect notifications.
 - **Apple sign-in maintenance:** verify the documented 2026-11-19 client-secret expiry was rotated; the old backlog reminder does not establish current production secret validity.
 
 ### 1. iOS App — Frontend Build (Apple Health / HealthKit)

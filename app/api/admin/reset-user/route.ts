@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs'
-import { createAdminClient } from '@/lib/supabase-server'
-import type { Database } from '@/lib/database.types'
+import { createAdminClient, createServerClient } from '@/lib/supabase-server';
 
 const ADMIN_EMAIL = 'smangalick@gmail.com'
 
@@ -14,9 +11,7 @@ const ADMIN_EMAIL = 'smangalick@gmail.com'
  */
 export async function POST(request: NextRequest) {
   try {
-    // Verify admin
-    const cookieStore = cookies()
-    const supabase = createServerComponentClient<Database>({ cookies: () => cookieStore })
+    const supabase = await createServerClient()
     const { data: { user } } = await supabase.auth.getUser()
 
     if (!user || user.email !== ADMIN_EMAIL) {

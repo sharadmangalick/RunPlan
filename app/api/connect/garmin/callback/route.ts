@@ -1,10 +1,8 @@
+import { createServerClient } from '@/lib/supabase-server';
 import { NextRequest, NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs'
 import { exchangeCodeForTokens } from '@/lib/platforms/garmin/oauth-client'
 import { encryptTokens } from '@/lib/encryption'
 import { generateFlowId, createOAuthLogger } from '@/lib/logging'
-import type { Database } from '@/lib/database.types'
 
 export async function GET(request: NextRequest) {
   // Generate backup flowId in case state parsing fails
@@ -102,9 +100,7 @@ export async function GET(request: NextRequest) {
       status: 'success',
     })
 
-    // Get current user session
-    const cookieStore = cookies()
-    const supabase = createServerComponentClient<Database>({ cookies: () => cookieStore })
+    const supabase = await createServerClient()
     const { data: { user }, error: userError } = await supabase.auth.getUser()
 
     if (userError || !user) {
@@ -302,7 +298,6 @@ export async function GET(request: NextRequest) {
     })
 
     return NextResponse.redirect(new URL(`/dashboard?success=garmin_connected&flow=${flowId}`, request.url))
-
   } catch (error) {
     logger.error('Unexpected error in callback', { error })
     await logger.record({

@@ -6,6 +6,7 @@
  */
 
 import { log, maskSensitive } from '@/lib/logging'
+import { providerFetch } from '../http'
 
 const STRAVA_API_BASE = 'https://www.strava.com/api/v3'
 const STRAVA_AUTH_URL = 'https://www.strava.com/oauth/authorize'
@@ -224,7 +225,7 @@ export class StravaClient {
    * Make an authenticated request to Strava API
    */
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-    const response = await fetch(`${STRAVA_API_BASE}${endpoint}`, {
+    const response = await providerFetch('Strava',`${STRAVA_API_BASE}${endpoint}`, {
       ...options,
       cache: 'no-store',
       signal: AbortSignal.timeout(15000),

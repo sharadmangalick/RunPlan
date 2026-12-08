@@ -1,9 +1,7 @@
+import { createServerClient } from '@/lib/supabase-server';
 import { NextRequest, NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs'
 import { getStravaAuthUrl } from '@/lib/platforms/strava/client'
 import { generateFlowId, createOAuthLogger } from '@/lib/logging'
-import type { Database } from '@/lib/database.types'
 
 export async function GET(request: NextRequest) {
   const flowId = generateFlowId('strava')
@@ -13,9 +11,7 @@ export async function GET(request: NextRequest) {
     logger.info('OAuth initiation started')
     await logger.record({ step: 'initiation', status: 'started' })
 
-    // Get authenticated user
-    const cookieStore = cookies()
-    const supabase = createServerComponentClient<Database>({ cookies: () => cookieStore })
+    const supabase = await createServerClient()
     const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError) {

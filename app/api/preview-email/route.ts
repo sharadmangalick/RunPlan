@@ -1,7 +1,5 @@
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs'
-import { createAdminClient } from '@/lib/supabase-server'
+import { createAdminClient, createServerClient } from '@/lib/supabase-server';
 import { generateEmailHtml } from '@/lib/training/emailer'
 import {
   sampleUserProfile,
@@ -10,7 +8,6 @@ import {
   sampleTrainingPlan,
   samplePlatformData,
 } from '@/lib/sample-data'
-import type { Database } from '@/lib/database.types'
 import type { DistanceUnit } from '@/lib/platforms/interface'
 
 // Force dynamic rendering since we use cookies for auth
@@ -25,9 +22,7 @@ export const dynamic = 'force-dynamic'
  */
 export async function GET() {
   try {
-    // Try to get authenticated user
-    const cookieStore = cookies()
-    const supabase = createServerComponentClient<Database>({ cookies: () => cookieStore })
+    const supabase = await createServerClient()
     const { data: { user } } = await supabase.auth.getUser()
 
     // If authenticated, try to get their real plan

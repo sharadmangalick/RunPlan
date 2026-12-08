@@ -1,10 +1,8 @@
+import { createServerClient } from '@/lib/supabase-server';
 import { NextRequest, NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs'
 import { exchangeCodeForTokens } from '@/lib/platforms/strava/client'
 import { encryptTokens } from '@/lib/encryption'
 import { generateFlowId, createOAuthLogger } from '@/lib/logging'
-import type { Database } from '@/lib/database.types'
 
 export async function GET(request: NextRequest) {
   // We'll extract flowId from state, but generate a backup in case state parsing fails
@@ -103,9 +101,7 @@ export async function GET(request: NextRequest) {
       metadata: { stateAgeMinutes },
     })
 
-    // Get authenticated user
-    const cookieStore = cookies()
-    const supabase = createServerComponentClient<Database>({ cookies: () => cookieStore })
+    const supabase = await createServerClient()
     const { data: { user } } = await supabase.auth.getUser()
 
     // Check session user matches state user

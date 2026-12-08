@@ -371,6 +371,49 @@ export type Database = {
         }
         Relationships: []
       }
+      email_deliveries: {
+        Row: {
+          delivery_key: string
+          first_attempt_at: string
+          history_note: string | null
+          id: string
+          last_error: string | null
+          payload: Json | null
+          platform: string
+          provider_id: string | null
+          sent_at: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          delivery_key: string
+          first_attempt_at?: string
+          history_note?: string | null
+          id?: string
+          last_error?: string | null
+          payload?: Json | null
+          platform: string
+          provider_id?: string | null
+          sent_at?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          delivery_key?: string
+          first_attempt_at?: string
+          history_note?: string | null
+          id?: string
+          last_error?: string | null
+          payload?: Json | null
+          platform?: string
+          provider_id?: string | null
+          sent_at?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       email_history: {
         Row: {
           error_message: string | null
@@ -423,6 +466,25 @@ export type Database = {
           revision?: number
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      fitness_operation_leases: {
+        Row: {
+          expires_at: string
+          key: string
+          owner: string
+        }
+        ComputedFields: never
+        Insert: {
+          expires_at: string
+          key: string
+          owner: string
+        }
+        Update: {
+          expires_at?: string
+          key?: string
+          owner?: string
         }
         Relationships: []
       }
@@ -967,9 +1029,33 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      acquire_fitness_lease: {
+        Args: { p_key: string; p_owner: string; p_seconds?: number }
+        Returns: boolean
+      }
+      complete_fitness_email: {
+        Args: { p_delivery_id: string; p_owner: string; p_provider_id: string }
+        Returns: undefined
+      }
       fitness_provider_rank: {
         Args: { field: string; provider: string }
         Returns: number
+      }
+      release_fitness_lease: {
+        Args: { p_key: string; p_owner: string }
+        Returns: undefined
+      }
+      save_refreshed_fitness_tokens: {
+        Args: {
+          p_connection_id: string
+          p_expires_at: string
+          p_iv: string
+          p_owner: string
+          p_previous: string
+          p_tokens_encrypted: string
+          p_user_id: string
+        }
+        Returns: undefined
       }
       upsert_fitness_source: {
         Args: {

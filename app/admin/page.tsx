@@ -1,7 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs'
-import { cookies } from 'next/headers'
-import { createAdminClient } from '@/lib/supabase-server'
+import { createAdminClient, createServerClient } from '@/lib/supabase-server';
 import AdminDashboard from '@/components/AdminDashboard'
 
 // Skip the static prerender — this page calls createAdminClient(), which
@@ -245,7 +243,7 @@ async function getAdminData() {
 }
 
 export default async function AdminPage() {
-  const supabase = createServerComponentClient({ cookies })
+  const supabase = await createServerClient()
 
   const { data: { user } } = await supabase.auth.getUser()
 

@@ -1,9 +1,7 @@
+import { createServerClient } from '@/lib/supabase-server';
 import { NextRequest, NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs'
 import { getGarminAuthUrl } from '@/lib/platforms/garmin/oauth-client'
 import { generateFlowId, createOAuthLogger } from '@/lib/logging'
-import type { Database } from '@/lib/database.types'
 
 /**
  * GET endpoint - OAuth 2.0 initiation
@@ -14,9 +12,7 @@ export async function GET(request: NextRequest) {
   const logger = createOAuthLogger(flowId, 'garmin')
 
   try {
-    // Get authenticated user
-    const cookieStore = cookies()
-    const supabase = createServerComponentClient<Database>({ cookies: () => cookieStore })
+    const supabase = await createServerClient()
     const { data: { user } } = await supabase.auth.getUser()
 
     if (!user) {
@@ -53,7 +49,6 @@ export async function GET(request: NextRequest) {
     logger.info('Redirecting to Garmin OAuth', { authUrl: authUrlWithState.substring(0, 50) + '...' })
 
     return NextResponse.redirect(authUrlWithState)
-
   } catch (error) {
     logger.error('OAuth initiation failed', { error })
     await logger.record({
