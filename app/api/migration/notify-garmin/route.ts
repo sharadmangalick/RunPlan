@@ -1,18 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase-server'
-import { Resend } from 'resend'
-
-let resend: Resend | null = null
-function getResend(): Resend {
-  if (!resend) {
-    resend = new Resend(process.env.RESEND_API_KEY)
-  }
-  return resend
-}
+import { deliverEmail } from '@/lib/emails/delivery'
 
 function verifyCronSecret(request: NextRequest): boolean {
-  const cronSecret = request.headers.get('authorization')?.replace('Bearer ', '')
-  return cronSecret === process.env.CRON_SECRET
+  const secret = process.env.CRON_SECRET
+  return !!secret && request.headers.get('authorization') === `Bearer ${secret}`
 }
 
 function buildMigrationEmail(name: string | null): string {
@@ -96,21 +88,23 @@ export async function POST(request: NextRequest) {
     }
 
     // Check which users have already been notified
-    const { data: alreadyNotified } = await (supabase as any)
+    const { data: alreadyNotified,error:notificationError } = await supabase
       .from('email_history')
       .select('user_id')
       .in('user_id', userIds)
-      .eq('error_message', 'migration_notification') as { data: any[] | null }
+      .eq('error_message', 'migration_notification').eq('status','sent')
+    if (notificationError) throw new Error(`Failed to check migration receipts: ${notificationError.message}`)
 
     const notifiedIds = new Set((alreadyNotified || []).map((n: any) => n.user_id))
 
     // Check which users have already reconnected (active Garmin connection)
-    const { data: reconnected } = await (supabase as any)
+    const { data: reconnected,error:reconnectionError } = await supabase
       .from('platform_connections')
       .select('user_id')
       .eq('platform', 'garmin')
       .eq('status', 'active')
-      .in('user_id', userIds) as { data: any[] | null }
+      .in('user_id', userIds)
+    if (reconnectionError) throw new Error(`Failed to check Garmin reconnections: ${reconnectionError.message}`)
 
     const reconnectedIds = new Set((reconnected || []).map((r: any) => r.user_id))
 
@@ -132,32 +126,21 @@ export async function POST(request: NextRequest) {
 
       try {
         const html = buildMigrationEmail(profile.name)
-        const r = getResend()
-
-        await r.emails.send({
+        const result = await deliverEmail(supabase,{ userId:profile.id,type:'garmin_migration',platform:'garmin',note:'migration_notification',payload:{
           from: 'RunPlan.fun <noreply@runplan.fun>',
           to: profile.email,
           subject: 'Action Required: Reconnect Your Garmin Account',
           html,
-        })
-
-        // Record in email_history for idempotency
-        await (supabase as any).from('email_history').insert({
-          user_id: profile.id,
-          email_type: 'migration',
-          error_message: 'migration_notification',
-          sent_at: new Date().toISOString(),
-        })
-
-        sent++
-        console.log(`Migration email sent to ${profile.email}`)
+        } })
+        if (result.status === 'sent') sent++
+        else skipped++
       } catch (err) {
         failed++
         console.error(`Failed to send migration email to ${profile.email}:`, err)
       }
     }
 
-    return NextResponse.json({ sent, failed, skipped })
+    return NextResponse.json({ sent, failed, skipped },{ status:failed ? 503 : 200 })
   } catch (err) {
     console.error('Migration notify error:', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

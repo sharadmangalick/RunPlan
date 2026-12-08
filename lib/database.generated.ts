@@ -378,6 +378,7 @@ export type Database = {
           history_note: string | null
           id: string
           last_error: string | null
+          message_type: string
           payload: Json | null
           platform: string
           provider_id: string | null
@@ -392,6 +393,7 @@ export type Database = {
           history_note?: string | null
           id?: string
           last_error?: string | null
+          message_type?: string
           payload?: Json | null
           platform: string
           provider_id?: string | null
@@ -405,6 +407,7 @@ export type Database = {
           history_note?: string | null
           id?: string
           last_error?: string | null
+          message_type?: string
           payload?: Json | null
           platform?: string
           provider_id?: string | null
@@ -418,6 +421,7 @@ export type Database = {
         Row: {
           error_message: string | null
           id: string
+          message_type: string | null
           platform: string
           sent_at: string | null
           status: string | null
@@ -427,6 +431,7 @@ export type Database = {
         Insert: {
           error_message?: string | null
           id?: string
+          message_type?: string | null
           platform: string
           sent_at?: string | null
           status?: string | null
@@ -435,6 +440,7 @@ export type Database = {
         Update: {
           error_message?: string | null
           id?: string
+          message_type?: string | null
           platform?: string
           sent_at?: string | null
           status?: string | null

@@ -1,5 +1,6 @@
-import { createServerClient } from '@/lib/supabase-server';
-import { NextRequest, NextResponse } from 'next/server'
+import { createAdminClient,createServerClient } from '@/lib/supabase-server'
+import { after,NextRequest,NextResponse } from 'next/server'
+import { sendWelcomeEmails } from '@/lib/emails/welcome'
 
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url)
@@ -14,14 +15,15 @@ export async function GET(request: NextRequest) {
       const createdAt = new Date(data.user.created_at)
       const isNewUser = Date.now() - createdAt.getTime() < 60_000
       if (isNewUser) {
-        const name = data.user.user_metadata?.name || data.user.user_metadata?.full_name || 'Runner'
+        const candidate = data.user.user_metadata?.name || data.user.user_metadata?.full_name
+        const name = typeof candidate === 'string' ? candidate : 'Runner'
         const email = data.user.email
         if (email) {
-          fetch(new URL('/api/send-welcome-email', request.url), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, name }),
-          }).catch(() => {})
+          const userId = data.user.id
+          after(async () => {
+            try { await sendWelcomeEmails(createAdminClient(),{ id:userId,email,name }) }
+            catch (error) { console.error('OAuth welcome delivery failed',error) }
+          })
         }
       }
     }

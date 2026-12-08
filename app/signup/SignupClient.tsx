@@ -91,12 +91,15 @@ export default function SignupClient() {
       trackSignup()
       trackSignupCompleted('email')
 
-      // Send welcome email (fire-and-forget)
+      // Keep the request alive across navigation; pending deliveries are recovered by the scheduler.
       fetch('/api/send-welcome-email', {
         method: 'POST',
+        keepalive: true,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, name }),
-      }).catch(() => {})
+      }).then(response => {
+        if (!response.ok) throw new Error(`Welcome email request failed (${response.status})`)
+      }).catch(error => console.error('Welcome email request failed',error))
 
       // Go straight to dashboard (onboarding will show automatically)
       router.push('/dashboard')
