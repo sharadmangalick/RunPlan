@@ -6,7 +6,8 @@
 
 **RunPlan** is a personalized running coach that connects to Garmin Connect, analyzes training and recovery data, and delivers customized weekly training plans via email.
 
-- **Live App:** https://fitness-weekly-email.vercel.app
+- **Live App:** https://runplan.fun
+- **README audience:** Non-technical product and portfolio readers; emphasize the user problem, product decisions, goals and outcomes rather than implementation or setup.
 - **Target Users:** Recreational runners (5K to marathon AND non-race: base building, injury recovery, general fitness)
 - **Stack:** Next.js 16 + React 19 + Supabase SSR + Tailwind CSS, Node 24, deployed on Vercel
 
