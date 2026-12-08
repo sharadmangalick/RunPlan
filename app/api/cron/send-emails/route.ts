@@ -3,17 +3,15 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { generateEmailHtml, generateEmailSubject } from '@/lib/training/emailer'
 import { isDataStale, generateResyncEmailHtml, generateResyncEmailSubject } from '@/lib/training/resync-emailer'
 import { isRaceJustPassed, generatePostRaceEmailHtml, generatePostRaceEmailSubject } from '@/lib/emails/post-race'
-import { generateTrainingInsights } from '@/lib/training/insights'
 import { calculateUpdatedBaseline } from '@/lib/training/mileage-calculator'
 import { getCanonicalData } from '@/lib/data'
 import { authorizeEmailTrigger } from '@/lib/auth/email-trigger'
 import { deliverWeeklyEmail, resumeWeeklyEmail, PLAN_EMAIL_HISTORY_FILTER } from '@/lib/emails/delivery'
 import type { TrainingConfig, UserProfile, PlatformConnection } from '@/lib/database.types'
-import type { DistanceUnit } from '@/lib/platforms/interface'
 import { RACE_NAMES } from '@/lib/training/constants'
 import { getTrainingContext } from '@/lib/training/context'
 import { syncUserFitnessData } from '@/lib/data/sync'
-import { isEmailDue, addCalendarDays, DEFAULT_TIME_ZONE } from '@/lib/dates'
+import { isEmailDue, DEFAULT_TIME_ZONE } from '@/lib/dates'
 import { trackScheduledRun } from '@/lib/data/scheduler'
 
 export const maxDuration = 300
@@ -240,41 +238,10 @@ export async function POST(request: NextRequest) {
         const context = await getTrainingContext(supabase,profile.id)
         const { analysis,plan,adaptations } = context
 
-        // Get user's distance unit preference
-        const distanceUnit = (profile as any).distance_unit as DistanceUnit || 'mi'
-
-        // Fetch prior week's plan for compliance insights
-        let priorWeekPlan = null
-        {
-          const weekStartDate = addCalendarDays(context.weekStart,-7)
-
-          const { data: planHistory,error:historyError } = await (supabase as any)
-            .from('plan_history')
-            .select('plan_json')
-            .eq('user_id', profile.id)
-            .eq('week_start_date', weekStartDate)
-            .maybeSingle()
-
-          if (historyError) throw new Error(`Failed to load prior weekly plan: ${historyError.message}`)
-
-          if (planHistory?.plan_json) {
-            priorWeekPlan = planHistory.plan_json
-          }
-        }
-
-        // Generate training insights
-        const trainingInsights = generateTrainingInsights({
-          platformData:context.platformData,
-          analysis,
-          priorWeekPlan,
-          platform: connection.platform as 'garmin',
-          unit: distanceUnit,
-        })
-
         // Generate email
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'
         const goalsUrl = `${appUrl}/dashboard`
-        const emailHtml = generateEmailHtml(context.profile,context.config,analysis,plan,context.platformData,goalsUrl,connection.platform as 'garmin',context.profile.distance_unit || 'mi',adaptations.insights,trainingInsights,context.dataFreshness)
+        const emailHtml = generateEmailHtml(context.profile,context.config,analysis,plan,context.platformData,goalsUrl,connection.platform as 'garmin',context.profile.distance_unit || 'mi',adaptations.insights,context.dataFreshness)
         const emailSubject = generateEmailSubject(context.config,context.profile.timezone)
 
         console.log(`Sending email to: ${profile.email}`)

@@ -14,7 +14,7 @@ describe('trustworthy email previews',() => {
     expect(response.headers.get('x-runplan-preview')).toBe('personal')
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect(mocks.context).toHaveBeenCalledWith({},'verified-user')
-    expect(mocks.render).toHaveBeenCalledWith(context.profile,context.config,context.analysis,context.plan,context.platformData,undefined,'garmin','mi',[],undefined,context.dataFreshness)
+    expect(mocks.render).toHaveBeenCalledWith(context.profile,context.config,context.analysis,context.plan,context.platformData,undefined,'garmin','mi',[],context.dataFreshness)
   })
   it('does not silently replace a failed personal plan with sample or stale cached content',async () => {
     const error = vi.spyOn(console,'error').mockImplementation(() => {})

@@ -8,13 +8,12 @@
 import type { TrainingPlan } from './planner'
 import type { AnalysisResults } from './analyzer'
 import type { Insight } from './adaptations'
-import type { TrainingInsight } from './insights'
 import type { TrainingConfig, UserProfile } from '../database.types'
 import type { AllPlatformData, DistanceUnit } from '../platforms/interface'
 import { displayDistance, distanceLabel, distanceLabelShort, paceLabel } from '../platforms/interface'
 import { buildHealthSnapshot, determineRecoveryStatus } from './email/health-snapshot'
 import { getRaceName, getWeekDates, calculateWeeksUntilRace, buildPriorWeekRecap, buildPlanExplanation } from './email/week-context'
-import { generatePriorWeekRecapHtml, generatePlanExplanationHtml, generateCoachCornerHtml } from './email/html-sections'
+import { generatePriorWeekRecapHtml, generatePlanExplanationHtml } from './email/html-sections'
 import { describeDataFreshness,type DataFreshness } from '@/lib/data/freshness'
 import { generateFreshnessHtml } from './email/data-freshness'
 
@@ -31,7 +30,6 @@ export function generateEmailHtml(
   platform?: 'garmin' | 'apple_health',
   distanceUnit: DistanceUnit = 'mi',
   insights?: Insight[],
-  trainingInsights?: TrainingInsight[],
   dataFreshness?: DataFreshness
 ): string {
   const week = getWeekDates(user.timezone)
@@ -86,9 +84,6 @@ export function generateEmailHtml(
       </td>
     </tr>
   `).join('')
-
-  // Generate combined coach's corner HTML (insights + coaching notes)
-  const coachCornerHtml = generateCoachCornerHtml(trainingInsights || [], plan.coaching_notes)
 
   // Generate recovery recommendations HTML
   const recoveryRecsHtml = plan.recovery_recommendations.length > 0 ? `
@@ -146,8 +141,42 @@ export function generateEmailHtml(
             </td>
           </tr>
 
-          <!-- Recovery Status Banner -->
+          ${insights && insights.length > 0 ? `
+          <!-- Personalized Adjustments -->
+          <tr>
+            <td style="padding: 24px;">
+              <h2 style="color: #333; font-size: 18px; margin: 0 0 16px 0; padding-bottom: 8px; border-bottom: 2px solid #eee;">
+                Personalized Adjustments
+              </h2>
+              <table width="100%" cellpadding="0" cellspacing="0">
+                ${insights.map(insight => {
+                  const colorMap: Record<string, { bg: string; border: string; text: string }> = {
+                    warning: { bg: '#fff8e1', border: '#ffc107', text: '#856404' },
+                    info: { bg: '#e3f2fd', border: '#2196f3', text: '#0d47a1' },
+                    positive: { bg: '#e8f5e9', border: '#4caf50', text: '#2e7d32' },
+                  }
+                  const colors = colorMap[insight.severity] || colorMap.info
+                  return `
+                <tr>
+                  <td style="padding: 6px 0;">
+                    <table width="100%" cellpadding="0" cellspacing="0" style="background-color: ${colors.bg}; border-left: 3px solid ${colors.border}; border-radius: 4px;">
+                      <tr>
+                        <td style="padding: 10px 12px;">
+                          <span style="color: ${colors.text}; font-size: 13px;">${insight.message}</span>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>`
+                }).join('')}
+              </table>
+            </td>
+          </tr>
+          ` : ''}
+
           ${generateFreshnessHtml(dataFreshness || (platformData ? describeDataFreshness(platformData) : null),user.timezone || undefined)}
+
+          <!-- Recovery Status Banner -->
           <tr>
             <td style="padding: 0;">
               <table width="100%" cellpadding="0" cellspacing="0" style="background-color: ${recoveryStatus.color}15; border-left: 4px solid ${recoveryStatus.color};">
@@ -227,39 +256,6 @@ export function generateEmailHtml(
             </td>
           </tr>
 
-          ${insights && insights.length > 0 ? `
-          <!-- Personalized Adjustments -->
-          <tr>
-            <td style="padding: 0 24px 24px 24px;">
-              <h2 style="color: #333; font-size: 18px; margin: 0 0 16px 0; padding-bottom: 8px; border-bottom: 2px solid #eee;">
-                Personalized Adjustments
-              </h2>
-              <table width="100%" cellpadding="0" cellspacing="0">
-                ${insights.map(insight => {
-                  const colorMap: Record<string, { bg: string; border: string; text: string }> = {
-                    warning: { bg: '#fff8e1', border: '#ffc107', text: '#856404' },
-                    info: { bg: '#e3f2fd', border: '#2196f3', text: '#0d47a1' },
-                    positive: { bg: '#e8f5e9', border: '#4caf50', text: '#2e7d32' },
-                  }
-                  const colors = colorMap[insight.severity] || colorMap.info
-                  return `
-                <tr>
-                  <td style="padding: 6px 0;">
-                    <table width="100%" cellpadding="0" cellspacing="0" style="background-color: ${colors.bg}; border-left: 3px solid ${colors.border}; border-radius: 4px;">
-                      <tr>
-                        <td style="padding: 10px 12px;">
-                          <span style="color: ${colors.text}; font-size: 13px;">${insight.message}</span>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>`
-                }).join('')}
-              </table>
-            </td>
-          </tr>
-          ` : ''}
-          ${coachCornerHtml}
           ${recoveryRecsHtml}
           ${updateGoalsHtml}
 
