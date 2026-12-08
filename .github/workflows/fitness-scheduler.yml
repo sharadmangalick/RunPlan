@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   ingest:
+    if: vars.FITNESS_SCHEDULER_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
@@ -34,7 +35,7 @@ jobs:
           python3 -c 'import json,os; r=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"ingestion.json"))); print({k:r[k] for k in ("processed","ignored","failed") if k in r})'
 
   email:
-    if: github.event_name == 'schedule' || inputs.run_email
+    if: vars.FITNESS_SCHEDULER_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.run_email)
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
