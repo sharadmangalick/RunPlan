@@ -183,6 +183,6 @@ This ensures future sessions always have accurate context. Small, incremental up
 
 Integration points: Garmin OAuth, Strava OAuth, email delivery, webhook processing.
 
-The transactional source regression suite runs the actual SQL migrations against embedded Postgres (PGlite), including replay/corrections, provider order, out-of-order field observations, rollback, raw outbox requeueing and RLS. Both scheduled email eligibility and durable upload processing run every 15 minutes; email eligibility checks each user's local day/time.
+The transactional source regression suite runs the actual SQL migrations against embedded Postgres (PGlite), including replay/corrections, provider order, out-of-order field observations, rollback, raw outbox requeueing and RLS. `.github/workflows/fitness-scheduler.yml` schedules email eligibility and durable upload processing every 15 minutes using the repository's `CRON_SECRET`; actual GitHub schedule execution can be delayed. Email eligibility checks each user's local day/time and remains due until the end of that day. Manual dispatch processes uploads only unless `run_email` is selected. Vercel keeps only the daily onboarding nudge because Hobby rejects sub-daily cron expressions.
 
 Email recap ranges follow calendar weeks, but include only activities available by send time. Show the UTC data cutoff explicitly; a Sunday-morning email cannot include later Sunday uploads. Email retry lookups use `email_history.sent_at` (there is no `created_at` column).
