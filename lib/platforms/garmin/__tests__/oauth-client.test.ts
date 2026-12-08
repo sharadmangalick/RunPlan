@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GarminOAuthClient, refreshAccessToken } from '../oauth-client'
+import { GarminOAuthClient, refreshAccessToken,exchangeCodeForTokens } from '../oauth-client'
 import { GarminAdapter } from '../adapter'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 describe('Garmin pull response handling', () => {
+  it('resolves the Wellness identity even when token exchange returns a different OAuth subject',async () => {
+    vi.stubEnv('GARMIN_CLIENT_ID','client');vi.stubEnv('GARMIN_CLIENT_SECRET','secret');vi.stubEnv('NEXT_PUBLIC_GARMIN_REDIRECT_URI','https://example.test/callback')
+    const fetch = vi.fn(async (_url:RequestInfo | URL,options?:RequestInit) => new Response(JSON.stringify(options?.method === 'POST'
+      ? { access_token:'access',refresh_token:'refresh',expires_in:3600,user_id:'oauth-subject' } : { userId:'wellness-routing-id' })))
+    vi.stubGlobal('fetch',fetch)
+    expect((await exchangeCodeForTokens('authorization-code','verifier')).user_id).toBe('wellness-routing-id')
+    expect(String(fetch.mock.calls[1][0])).toContain('/user/id')
+  })
   it.each([true, false])('accepts array or wrapped responses (bare array: %s)', async bare => {
     const activity = { activityId: 123, startTimeInSeconds: 1796483966, durationInSeconds: 4290 }
     const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(bare ? [activity] : { activities: [activity] })))
