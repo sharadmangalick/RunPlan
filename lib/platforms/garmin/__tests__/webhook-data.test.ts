@@ -58,6 +58,13 @@ describe('getWebhookHealthData — sleep', () => {
 })
 
 describe('getWebhookHealthData — daily_summary', () => {
+  it('preserves daily zero distance and a depleted Body Battery', async () => {
+    const out = await getWebhookHealthData(makeStubSupabase([
+      { webhook_type:'daily_summary',created_at:'2026-04-27T18:00:00Z',payload:{ calendarDate:'2026-04-27',distanceInMeters:0 } },
+      { webhook_type:'stress',created_at:'2026-04-27T17:00:00Z',payload:{ calendarDate:'2026-04-27',timeOffsetBodyBatteryValues:{ 0:0,1:10 } } },
+    ]),'user',30)
+    expect(out.dailySummaries[0]).toMatchObject({ total_distance_miles:0,body_battery_low:0,body_battery_high:10 })
+  })
   it('reads steps, stress, distance — does NOT invent RHR or BB from this payload', async () => {
     const supabase = makeStubSupabase([
       {

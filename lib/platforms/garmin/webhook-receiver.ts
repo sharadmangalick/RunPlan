@@ -43,7 +43,7 @@ export function createGarminWebhookHandler(singleType?: string) {
       }
       const { error } = await supabase.from('garmin_webhook_deliveries').insert(rows)
       if (error) throw new Error(`Durable webhook receipt failed: ${error.message}`)
-      return NextResponse.json({ success: true, received: rows.length, processing: 'pending' })
+      return NextResponse.json({ success: true, received: rows.length, processing: rows.every(row => row.processed) ? 'ignored' : 'pending' })
     } catch (error) {
       log('error', 'Garmin webhook receipt failed', { error: String(error) })
       return NextResponse.json({ error: 'Webhook was not stored; retry required' }, { status: 500 })

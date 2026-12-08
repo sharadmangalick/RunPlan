@@ -4,23 +4,28 @@ import { processPendingFitnessUploads } from '../process-pending'
 import { parseAppleUpload, processStoredAppleRow } from '@/lib/platforms/apple-health/ingestion'
 
 describe('durable processing outcomes', () => {
-  it('does not mark failed or unknown Garmin deliveries processed', async () => {
-    const updates: Array<Record<string,unknown>> = []
+  it('excludes unused/orphan events from the measurement queue and preserves per-delivery transactional outcomes', async () => {
+    let items:Array<{ id:string; records?:unknown[]; error?:string }> = []
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
-      if (init?.method === 'PATCH') { updates.push(JSON.parse(String(init.body))); return new Response(null,{ status:204 }) }
-      if (url.includes('/rpc/')) return new Response(JSON.stringify({ message:'canonical write failed' }),{ status:400 })
-      if (url.includes('platform_connections')) return new Response(JSON.stringify({ id:'conn',user_id:'user' }),{ status:200 })
-      if (url.includes('garmin_webhook_deliveries')) return new Response(JSON.stringify([
+      if (url.includes('classify_garmin_backlog')) return new Response(JSON.stringify({ ignored:1000,quarantined:2 }))
+      if (url.includes('ingest_garmin_batch')) {
+        items = JSON.parse(String(init?.body)).p_items
+        return new Response(JSON.stringify({ processed:0,ignored:0,failed:1,quarantined:1 }))
+      }
+      if (url.includes('get_pending_garmin_batch')) {
+        expect(JSON.parse(String(init?.body))).toEqual({ p_limit:100 })
+        return new Response(JSON.stringify([
         { id:'one',user_id:'user',garmin_user_id:'garmin-user',webhook_type:'activity',attempts:0,created_at:'2026-01-02T10:00:00Z',payload:{ activityId:1,startTimeInSeconds:1767261600,durationInSeconds:600,distanceInMeters:1000,activityType:'RUNNING' } },
-        { id:'two',user_id:'user',garmin_user_id:'garmin-user',webhook_type:'unknown_type',attempts:0,created_at:'2026-01-02T10:00:00Z',payload:{} },
-      ]),{ status:200 })
+        { id:'two',user_id:'user',garmin_user_id:'garmin-user',webhook_type:'sleep',attempts:0,created_at:'2026-01-02T10:00:00Z',payload:{} },
+      ]),{ status:200 }) }
       return new Response('[]',{ status:200 })
     })
     const db = createClient('https://example.supabase.co','test',{ global:{ fetch } })
-    expect(await processPendingFitnessUploads(db)).toEqual({ processed:0,ignored:0,failed:2 })
-    expect(updates).toHaveLength(2)
-    expect(updates.every(update => update.processed === false && update.processing_status === 'failed' && update.next_attempt_at)).toBe(true)
+    expect(await processPendingFitnessUploads(db)).toEqual({ processed:0,ignored:1000,failed:1,quarantined:3 })
+    expect(items).toHaveLength(2)
+    expect(items[0].records).toHaveLength(1)
+    expect(items[1].error).toContain('No valid supported measurements')
   })
   it('retains failed Apple uploads as pending with a visible error', async () => {
     let update: Record<string,unknown> = {}

@@ -22,8 +22,8 @@ beforeAll(async () => {
     CREATE TABLE public.generated_plans(user_id uuid PRIMARY KEY, plan_json jsonb);
     CREATE TABLE public.plan_history(user_id uuid, week_start_date date);
     CREATE TABLE public.training_configs(user_id uuid);
-    CREATE TABLE public.platform_connections(user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE, status text DEFAULT 'active' CONSTRAINT platform_connections_status_check CHECK (status IN ('active','expired','error')));
-    CREATE TABLE public.garmin_webhook_deliveries(id uuid, processed boolean DEFAULT false);
+    CREATE TABLE public.platform_connections(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,platform text DEFAULT 'garmin',garmin_user_id text,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),status text DEFAULT 'active' CONSTRAINT platform_connections_status_check CHECK (status IN ('active','expired','error')));
+    CREATE TABLE public.garmin_webhook_deliveries(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,garmin_user_id text,webhook_type text,payload jsonb,created_at timestamptz DEFAULT now(),processed_at timestamptz,error_message text,processed boolean DEFAULT false);
   `)
   await db.exec(migration('20260723100000_canonical_data_tables.sql'))
   await db.exec(migration('20260521110000_mobile_api_tables.sql'))
@@ -31,14 +31,68 @@ beforeAll(async () => {
   await db.exec('ALTER TABLE public.plan_history ENABLE ROW LEVEL SECURITY; CREATE POLICY "Service role can manage plan history" ON public.plan_history FOR ALL USING (true) WITH CHECK (true)')
   await db.exec(migration('20261208010000_correctness_sources.sql'))
   await db.exec(migration('20261208020000_connection_deregistration_status.sql'))
+  await db.exec(migration('20261208040000_ingestion_recovery.sql'))
+  await db.exec(migration('20261208050000_source_health.sql'))
+  await db.exec(migration('20261208060000_unavailable_stress_samples.sql'))
+  await db.exec(migration('20261208070000_bounded_garmin_queue.sql'))
+  await db.exec(migration('20261208080000_targeted_stress_classification.sql'))
 }, 30000)
 beforeEach(async () => {
-  await db.exec('DELETE FROM auth.users; DELETE FROM public.fitness_data_state; DELETE FROM public.generated_plans;')
+  await db.exec('DELETE FROM public.garmin_webhook_deliveries; DELETE FROM auth.users; DELETE FROM public.fitness_data_state; DELETE FROM public.generated_plans;')
   await db.query('INSERT INTO auth.users VALUES ($1)', [uid])
 })
 afterAll(async () => { await db?.close() })
 
 describe('transactional canonical sources', () => {
+  it('ignores unavailable stress samples but retains malformed readings or real zero measurements',async () => {
+    await db.query("INSERT INTO platform_connections(user_id,garmin_user_id) VALUES ($1,'known')",[uid])
+    await db.exec(`INSERT INTO garmin_webhook_deliveries(garmin_user_id,webhook_type,payload) VALUES
+      ('known','stress','{"timeOffsetStressLevelValues":{"0":-1,"1":-2}}'),
+      ('known','stress','{"timeOffsetStressLevelValues":{"0":0}}'),
+      ('known','stress','{"timeOffsetStressLevelValues":{"0":"bad"}}')`)
+    const raw=await db.query<{ id:string }>("SELECT id FROM garmin_webhook_deliveries WHERE payload->'timeOffsetStressLevelValues'->>'0' = '-1'")
+    const outcome=await db.query<{ result:{ ignored:number } }>('SELECT ingest_garmin_batch($1::jsonb) AS result',[JSON.stringify([{ id:raw.rows[0].id,error:'No valid supported measurements' }])])
+    expect(outcome.rows[0].result.ignored).toBe(1)
+    expect((await db.query("SELECT count(*)::integer AS count FROM garmin_webhook_deliveries WHERE NOT processed")).rows).toEqual([{ count:2 }])
+  })
+  it('keeps unused epochs and optional metrics out of the actionable queue and never guesses orphan ownership', async () => {
+    await db.query("INSERT INTO platform_connections(user_id,garmin_user_id) VALUES ($1,'known')",[uid])
+    await db.exec("INSERT INTO garmin_webhook_deliveries(garmin_user_id,webhook_type,payload) VALUES ('unknown','heart_rate','{}'),('known','user_metrics','{\"fitnessAge\":30}'),('unknown','daily_summary','{\"steps\":100}')")
+    const outcome = await db.query<{ result:{ ignored:number; quarantined:number } }>('SELECT classify_garmin_backlog(100) AS result')
+    expect(outcome.rows[0].result).toEqual({ ignored:2,quarantined:1 })
+    expect((await db.query("SELECT user_id,processed,quarantine_reason FROM garmin_webhook_deliveries WHERE webhook_type = 'daily_summary'")).rows).toEqual([{ user_id:null,processed:false,quarantine_reason:'unmatched_identity' }])
+    expect((await db.query('SELECT id FROM get_pending_garmin_batch(100)')).rows).toEqual([])
+    await db.query("UPDATE platform_connections SET garmin_user_id = 'unknown' WHERE user_id = $1",[uid])
+    expect((await db.query("SELECT user_id,processing_status,quarantine_reason FROM garmin_webhook_deliveries WHERE webhook_type = 'daily_summary'")).rows).toEqual([{ user_id:uid,processing_status:'pending',quarantine_reason:null }])
+    expect((await db.query('SELECT id FROM get_pending_garmin_batch(100)')).rows).toHaveLength(1)
+  })
+  it('atomically ingests and acknowledges a Garmin batch once using verified ownership, not the supplied legacy owner', async () => {
+    await db.query("INSERT INTO platform_connections(user_id,garmin_user_id) VALUES ($1,'known')",[uid])
+    const raw = await db.query<{ id:string }>("INSERT INTO garmin_webhook_deliveries(garmin_user_id,webhook_type,payload) VALUES ('known','daily_summary','{}') RETURNING id")
+    const item = { id:raw.rows[0].id,records:[{ kind:'daily',source_id:'2026-01-01',data:{ date:'2026-01-01',steps:0 } }] }
+    for (let i=0;i<2;i++) await db.query('SELECT ingest_garmin_batch($1::jsonb)',[JSON.stringify([item])])
+    expect((await db.query('SELECT user_id,processed,processing_status FROM garmin_webhook_deliveries')).rows).toEqual([{ user_id:uid,processed:true,processing_status:'processed' }])
+    expect((await db.query('SELECT steps FROM canonical_daily_metrics')).rows).toEqual([{ steps:0 }])
+    const health = await db.query<{ result:{ sources:Array<{ pending:number; last_ingested_at:string; last_activity_at:null }> } }>('SELECT fitness_ingestion_health() AS result')
+    expect(health.rows[0].result.sources[0]).toMatchObject({ pending:0,last_activity_at:null })
+    expect(health.rows[0].result.sources[0].last_ingested_at).toBeTruthy()
+  })
+  it('rolls back all measurements in a failed raw delivery before retrying and bounds transient failures', async () => {
+    await db.query("INSERT INTO platform_connections(user_id,garmin_user_id) VALUES ($1,'known')",[uid])
+    const raw = await db.query<{ id:string }>("INSERT INTO garmin_webhook_deliveries(garmin_user_id,webhook_type,payload,attempts) VALUES ('known','daily_summary','{}',7) RETURNING id")
+    const item = { id:raw.rows[0].id,records:[{ kind:'daily',source_id:'2026-01-01',data:{ date:'2026-01-01',steps:100 } },{ kind:'daily',source_id:'2026-01-02',data:{ date:'2026-01-02',steps:-1 } }] }
+    await db.query('SELECT ingest_garmin_batch($1::jsonb)',[JSON.stringify([item])])
+    expect((await db.query('SELECT steps FROM canonical_daily_metrics')).rows).toEqual([])
+    expect((await db.query('SELECT processed,processing_status,quarantine_reason FROM garmin_webhook_deliveries')).rows).toEqual([{ processed:false,processing_status:'quarantined',quarantine_reason:'retry_exhausted' }])
+  })
+  it('rejects missing batch content and keeps recovery and diagnostics service-only', async () => {
+    await expect(db.query('SELECT ingest_garmin_batch(NULL)')).rejects.toThrow('Invalid ingestion batch')
+    await db.exec('SET ROLE authenticated')
+    try {
+      await expect(db.query('SELECT classify_garmin_backlog(1)')).rejects.toThrow('permission denied')
+      await expect(db.query('SELECT fitness_ingestion_health()')).rejects.toThrow('permission denied')
+    } finally { await db.exec('RESET ROLE') }
+  })
   it('can persist Garmin deregistration against the migrated connection constraint', async () => {
     await db.query('INSERT INTO public.platform_connections(user_id) VALUES ($1)', [uid])
     await db.query('UPDATE public.platform_connections SET status = $1 WHERE user_id = $2', ['deregistered',uid])

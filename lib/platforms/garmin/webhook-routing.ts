@@ -59,12 +59,14 @@ export function buildDeliveryRow(params: {
   processed?: boolean
   processedAt?: string
 }) {
+  const ignored = params.webhookType === 'heart_rate'
   return {
     user_id: params.connection?.user_id ?? null,
     webhook_type: params.webhookType,
     garmin_user_id: params.garminUserId ?? null,
     payload: params.payload,
-    processed: params.processed ?? false,
-    processed_at: params.processedAt ?? null,
+    processed: ignored || (params.processed ?? false),
+    processed_at: params.processedAt ?? (ignored ? new Date().toISOString() : null),
+    ...(ignored ? { processing_status:'ignored',error_message:'Intensity epochs are not resting heart-rate measurements' } : {}),
   }
 }

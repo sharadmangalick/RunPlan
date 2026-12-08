@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { activityToCandidate, dailyDataToCandidates } from '../normalizers'
 
 describe('canonical integer columns', () => {
+  it('preserves measured activity zeros rather than inventing missing values',() => {
+    expect(activityToCandidate({ id:'stationary',date:new Date(),type:'strength',name:'Strength',distance_miles:0,duration_minutes:10,calories:0,elevation_gain_ft:0,aerobic_training_effect:0,anaerobic_training_effect:0 },'garmin'))
+      .toMatchObject({ distance_meters:0,active_calories:0,elevation_gain_meters:0,aerobic_training_effect:0,anaerobic_training_effect:0 })
+  })
   it('accepts fractional Garmin cadence and floating-point minute conversions', () => {
     const activity = activityToCandidate({
       id: 'dec-5-run', date: new Date('2026-12-05T16:00:00Z'), type: 'run',
