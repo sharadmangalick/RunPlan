@@ -14,6 +14,7 @@ import { RACE_NAMES } from '@/lib/training/constants'
 import { getTrainingContext } from '@/lib/training/context'
 import { syncUserFitnessData } from '@/lib/data/sync'
 import { isEmailDue, addCalendarDays, DEFAULT_TIME_ZONE } from '@/lib/dates'
+import { trackScheduledRun } from '@/lib/data/scheduler'
 
 export const maxDuration = 300
 
@@ -313,5 +314,7 @@ export async function POST(request: NextRequest) {
 
 // GET for Vercel Cron
 export async function GET(request: NextRequest) {
-  return POST(request)
+  if (!process.env.CRON_SECRET || request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`)
+    return NextResponse.json({ error:'Unauthorized' },{ status:401 })
+  return trackScheduledRun(request,createAdminClient(),'weekly_email',() => POST(request))
 }

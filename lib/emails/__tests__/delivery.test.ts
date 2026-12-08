@@ -10,7 +10,7 @@ interface Stored {
 }
 interface History { id:string; user_id:string; platform:string; message_type:EmailType | null; status:string; sent_at:string; error_message?:string }
 function harness() {
-  const state = { leases:new Set<string>(),deliveries:new Map<string,Stored>(),history:[] as History[],failReceipt:false,failHistory:false,planOptIn:true,email:input.payload.to }
+  const state = { leases:new Set<string>(),deliveries:new Map<string,Stored>(),history:[] as History[],failReceipt:false,failHistory:false,planOptIn:true,suppressed:false,failSuppression:false,email:input.payload.to }
   const requests:Array<{ key:string | null; body:string }> = []
   const provider = vi.fn(async (_url:unknown,options?:RequestInit) => {
     const key = new Headers(options?.headers).get('idempotency-key')
@@ -36,6 +36,7 @@ function harness() {
       state.leases.add(body.p_key);return json(true)
     }
     if (path.pathname.endsWith('release_fitness_lease')) { state.leases.delete(body.p_key);return new Response(null,{ status:204 }) }
+    if (path.pathname.endsWith('prepare_fitness_email_send')) return state.failSuppression ? json({ message:'suppression unavailable' },500) : json(!state.suppressed)
     if (path.pathname.endsWith('complete_fitness_email')) {
       if (state.failReceipt) { state.failReceipt = false;return json({ message:'receipt unavailable' },500) }
       const delivery = [...state.deliveries.values()].find(row => row.id === body.p_delivery_id)
@@ -80,6 +81,22 @@ function harness() {
 }
 afterEach(() => { vi.unstubAllGlobals();vi.unstubAllEnvs() })
 describe('shared email delivery',() => {
+  it('never calls the provider for suppressed recipients or an unavailable suppression decision',async () => {
+    const { db,state,provider } = harness()
+    state.suppressed = true
+    expect(await deliverEmail(db,{ ...input,type:'welcome' })).toMatchObject({ status:'suppressed' })
+    state.failSuppression = true
+    await expect(resumeEmail(db,'user','welcome')).rejects.toThrow('verify recipient suppression')
+    expect(provider).not.toHaveBeenCalled()
+  })
+  it('deduplicates scheduler alerts per incident rather than suppressing every subsequent outage',async () => {
+    const { db,requests } = harness()
+    const alert = { ...input,type:'scheduler_alert' as const,incidentId:'00000000-0000-0000-0000-000000000001' }
+    await deliverEmail(db,alert);await deliverEmail(db,alert)
+    await deliverEmail(db,{ ...alert,incidentId:'00000000-0000-0000-0000-000000000002' })
+    expect(requests).toHaveLength(2)
+    expect(requests[0].key).not.toBe(requests[1].key)
+  })
   it('never retries a different pending delivery when an operator action targets an outdated claim',async () => {
     const { db,seed,provider } = harness()
     seed('weekly',{ id:'new-claim' })

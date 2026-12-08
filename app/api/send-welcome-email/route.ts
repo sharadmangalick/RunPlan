@@ -23,6 +23,7 @@ export async function POST(request:NextRequest) {
       || Date.now() - Date.parse(registered.created_at) > 24 * 3600000)
       return NextResponse.json({ error:'No eligible new registration' },{ status:404 })
     const result = await sendWelcomeEmails(db,{ id:profile.id,email:registered.email,name:profile.name })
+    if (result.status === 'suppressed') return NextResponse.json({ success:false,suppressed:true,error:'Email address is suppressed after a delivery failure or spam complaint; no message sent' },{ status:409 })
     return NextResponse.json({ success:true,skipped:result.status === 'skipped',messageId:result.messageId })
   } catch (error) {
     console.error('Welcome email delivery failed',error)

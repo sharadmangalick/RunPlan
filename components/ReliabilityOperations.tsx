@@ -40,6 +40,17 @@ export default function ReliabilityOperations() {
     {!data && !error && <p>Loading verified queue state...</p>}
     {data && <>
       <p className="text-sm">{data.health.summary.overdue_ingestion} overdue imports; {data.health.summary.quarantined_active} owned quarantines; {data.health.unmatched_quarantined} unassigned quarantines (verified reconnect required).</p>
+      <h3 className="font-semibold">Independent scheduler clocks</h3>
+      <p className="text-sm">{data.scheduler.enabled ? 'Supabase backup and watchdog enabled. Runs over 45 minutes late trigger an incident alert.' : 'Independent scheduler disabled.'}</p>
+      <div className="grid sm:grid-cols-2 gap-2">{data.scheduler.components.map(item => <div key={`${item.source}:${item.component}`} className="border rounded-lg p-3 text-sm break-words">
+        <p>{item.source} / {item.component}: {item.overdue ? 'OVERDUE' : 'Within monitoring window'}</p>
+        <p>Last successful completion: {item.last_succeeded_at || 'Not yet recorded'}</p>
+      </div>)}</div>
+      <h3 className="font-semibold">Email transport (last 7 days)</h3>
+      <p className="text-sm">Provider acceptance is not delivery to the recipient server; server delivery does not prove inbox placement or reading. Bounces and spam complaints suppress subsequent sends to that address.</p>
+      <p className="text-sm">Delivered to recipient server: {data.transport.delivered}; delayed: {data.transport.delayed}; bounced: {data.transport.bounced}; complaints: {data.transport.complained}; provider failures: {data.transport.failed}.</p>
+      <p className="text-sm">Accepted over an hour ago without confirmed delivery: {data.transport.accepted_unconfirmed}. Suppressed addresses (all time): {data.transport.suppressed_recipients}.</p>
+      <p className="text-xs text-gray-500">Tracking begins with this rollout; older messages can have unknown outcomes. Unmatched provider receipts: {data.transport.unmatched_events}.</p>
       <label className="block text-sm">Investigation / recovery reason
         <input className="input-field mt-1 w-full" value={reason} onChange={event => setReason(event.target.value)} minLength={8} maxLength={500} placeholder="What was checked or repaired? Required for the audit log." /></label>
       <h3 className="font-semibold">Source delivery and processing</h3>

@@ -8,6 +8,7 @@ import { MissingFitnessSourceError } from '@/lib/data/source-access'
 export const maxDuration = 300
 
 function response(result:DeliveryResult) {
+  if (result.status === 'suppressed') return NextResponse.json({ success:false,suppressed:true,error:'Email address is suppressed after a delivery failure or spam complaint; no message sent' },{ status:409 })
   return NextResponse.json({ success:result.status !== 'busy',skipped:result.status === 'skipped',messageId:result.messageId,
     ...(result.status === 'busy' ? { error:'Another training email is being delivered; retry shortly' } : {}),
   },{ status:result.status === 'busy' ? 503 : 200 })

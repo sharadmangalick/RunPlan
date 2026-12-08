@@ -387,7 +387,10 @@ export type Database = {
           message_type: string
           payload: Json | null
           platform: string
+          provider_event_at: string | null
           provider_id: string | null
+          provider_status: string | null
+          recipient_email: string | null
           sent_at: string | null
           status: string
           user_id: string
@@ -402,7 +405,10 @@ export type Database = {
           message_type?: string
           payload?: Json | null
           platform: string
+          provider_event_at?: string | null
           provider_id?: string | null
+          provider_status?: string | null
+          recipient_email?: string | null
           sent_at?: string | null
           status?: string
           user_id: string
@@ -416,7 +422,10 @@ export type Database = {
           message_type?: string
           payload?: Json | null
           platform?: string
+          provider_event_at?: string | null
           provider_id?: string | null
+          provider_status?: string | null
+          recipient_email?: string | null
           sent_at?: string | null
           status?: string
           user_id?: string
@@ -461,6 +470,83 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      email_provider_events: {
+        Row: {
+          event_id: string
+          event_type: string
+          occurred_at: string
+          provider_id: string
+          received_at: string
+          recipient_email: string
+        }
+        ComputedFields: never
+        Insert: {
+          event_id: string
+          event_type: string
+          occurred_at: string
+          provider_id: string
+          received_at?: string
+          recipient_email: string
+        }
+        Update: {
+          event_id?: string
+          event_type?: string
+          occurred_at?: string
+          provider_id?: string
+          received_at?: string
+          recipient_email?: string
+        }
+        Relationships: []
+      }
+      email_suppressions: {
+        Row: {
+          created_at: string
+          event_id: string
+          reason: string
+          recipient_email: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event_id: string
+          reason: string
+          recipient_email: string
+        }
+        Update: {
+          created_at?: string
+          event_id?: string
+          reason?: string
+          recipient_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_suppressions_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "email_provider_events"
+            referencedColumns: ["event_id"]
+          },
+        ]
+      }
+      fitness_automation_config: {
+        Row: {
+          enabled: boolean
+          enabled_at: string | null
+          id: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          enabled_at?: string | null
+          id?: boolean
+        }
+        Update: {
+          enabled?: boolean
+          enabled_at?: string | null
+          id?: boolean
+        }
+        Relationships: []
       }
       fitness_data_state: {
         Row: {
@@ -531,6 +617,53 @@ export type Database = {
           reason?: string
           status?: string
           target_id?: string
+        }
+        Relationships: []
+      }
+      fitness_scheduler_incidents: {
+        Row: {
+          created_at: string
+          id: string
+          recovered_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          recovered_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          recovered_at?: string | null
+        }
+        Relationships: []
+      }
+      fitness_scheduler_runs: {
+        Row: {
+          completed_at: string | null
+          component: string
+          id: string
+          source: string
+          started_at: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          component: string
+          id?: string
+          source: string
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          completed_at?: string | null
+          component?: string
+          id?: string
+          source?: string
+          started_at?: string
+          status?: string
         }
         Relationships: []
       }
@@ -1094,6 +1227,23 @@ export type Database = {
         Args: { p_delivery_id: string; p_owner: string; p_provider_id: string }
         Returns: undefined
       }
+      configure_fitness_automation: {
+        Args: {
+          p_cron_secret: string
+          p_enabled: boolean
+          p_webhook_secret: string
+        }
+        Returns: undefined
+      }
+      email_event_priority: { Args: { p_type: string }; Returns: number }
+      fitness_automation_status: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      fitness_email_transport_health: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       fitness_ingestion_health: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -1102,7 +1252,19 @@ export type Database = {
         Args: { field: string; provider: string }
         Returns: number
       }
+      fitness_scheduler_health: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      fitness_scheduler_incident: {
+        Args: { p_unhealthy: boolean }
+        Returns: string
+      }
       fitness_user_source_status: { Args: { p_user_id: string }; Returns: Json }
+      fitness_webhook_signing_secret: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       get_pending_garmin_batch: {
         Args: { p_limit?: number }
         Returns: {
@@ -1134,6 +1296,21 @@ export type Database = {
       }
       ingest_garmin_batch: { Args: { p_items: Json }; Returns: Json }
       ingest_garmin_batch_records: { Args: { p_items: Json }; Returns: Json }
+      invoke_fitness_job: { Args: { p_component: string }; Returns: number }
+      prepare_fitness_email_send: {
+        Args: { p_delivery_id: string; p_owner: string }
+        Returns: boolean
+      }
+      record_fitness_email_event: {
+        Args: {
+          p_event_id: string
+          p_occurred_at: string
+          p_provider_id: string
+          p_recipient: string
+          p_type: string
+        }
+        Returns: undefined
+      }
       release_fitness_lease: {
         Args: { p_key: string; p_owner: string }
         Returns: undefined
