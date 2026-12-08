@@ -8,8 +8,9 @@ import { generateTrainingPlan, getTrainingPhase, calculateRecoveryAdjustment, ge
 import { computeAdaptations, type Insight } from './adaptations'
 import { RACE_DISTANCES, PHASE_MULTIPLIERS, INTENSITY_MULTIPLIERS } from './constants'
 import { localDate, planWeekStart, DEFAULT_TIME_ZONE } from '@/lib/dates'
+import { describeDataFreshness,getUserSourceStatus } from '@/lib/data/freshness'
 
-const PLAN_VERSION = 'canonical-v2'
+const PLAN_VERSION = 'canonical-v3'
 export class MissingTrainingConfigError extends Error {}
 
 async function revision(supabase: SupabaseClient, userId: string): Promise<number> {
@@ -40,6 +41,8 @@ export async function getTrainingContext(supabase: SupabaseClient, userId: strin
     const weekStart = planWeekStart(now,timeZone,options.upcomingOnSunday ?? true)
     const today = localDate(now,timeZone)
     const platformData = await getCanonicalData(supabase,userId,43,timeZone)
+    const sourceStatus = await getUserSourceStatus(supabase,userId)
+    const dataFreshness = describeDataFreshness(platformData,now,sourceStatus)
     if (initialRevision !== await revision(supabase,userId)) continue
     const inputVersion = planInputVersion(config,{ timezone:timeZone,distance_unit:profile.distance_unit,preferred_platform:profile.preferred_platform },initialRevision,weekStart,today)
     const analysis = analyzeTrainingData(platformData)
@@ -53,8 +56,9 @@ export async function getTrainingContext(supabase: SupabaseClient, userId: strin
       .eq('user_id',userId).eq('week_start_date',weekStart).maybeSingle()
     if (cacheError) throw new Error(`Failed to read weekly plan snapshot: ${cacheError.message}`)
     if (!options.force && cached?.input_version === inputVersion) {
+      if (initialRevision !== await revision(supabase,userId)) continue
       return { plan:cached.plan_json as TrainingPlan,analysis,platformData,config,profile,weekStart,inputVersion,
-        cached:true,generatedAt:cached.created_at as string,insights:(cached.insights_json || []) as Insight[],adaptations }
+        cached:true,generatedAt:cached.created_at as string,insights:(cached.insights_json || []) as Insight[],adaptations,dataFreshness }
     }
     const plan = generateTrainingPlan(config,analysis,profile.distance_unit || 'mi',adaptations,{ today,weekStart })
     const generatedAt = now.toISOString()
@@ -72,7 +76,7 @@ export async function getTrainingContext(supabase: SupabaseClient, userId: strin
         adjusted_mileage:plan.week_summary.total_miles,recovery_adjustment:recoveryAdjustment,concerns:getRecoveryConcerns(analysis),phase },{ onConflict:'user_id,week_start_date' })
       if (modificationError) throw new Error(`Failed to record plan adjustment: ${modificationError.message}`)
     }
-    return { plan,analysis,platformData,config,profile,weekStart,inputVersion,cached:false,generatedAt,insights:adaptations.insights,adaptations }
+    return { plan,analysis,platformData,config,profile,weekStart,inputVersion,cached:false,generatedAt,insights:adaptations.insights,adaptations,dataFreshness }
   }
   throw new Error('Fitness data changed during plan generation; retry required')
 }

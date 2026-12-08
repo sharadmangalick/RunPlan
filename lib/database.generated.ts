@@ -46,6 +46,7 @@ export type Database = {
           canonical_error: string | null
           canonical_next_attempt_at: string
           canonical_processed: boolean
+          canonical_processed_at: string | null
           date: string
           hrv: number | null
           id: string
@@ -63,6 +64,7 @@ export type Database = {
           canonical_error?: string | null
           canonical_next_attempt_at?: string
           canonical_processed?: boolean
+          canonical_processed_at?: string | null
           date: string
           hrv?: number | null
           id?: string
@@ -79,6 +81,7 @@ export type Database = {
           canonical_error?: string | null
           canonical_next_attempt_at?: string
           canonical_processed?: boolean
+          canonical_processed_at?: string | null
           date?: string
           hrv?: number | null
           id?: string
@@ -100,6 +103,7 @@ export type Database = {
           canonical_error: string | null
           canonical_next_attempt_at: string
           canonical_processed: boolean
+          canonical_processed_at: string | null
           created_at: string
           distance_meters: number | null
           duration_seconds: number
@@ -123,6 +127,7 @@ export type Database = {
           canonical_error?: string | null
           canonical_next_attempt_at?: string
           canonical_processed?: boolean
+          canonical_processed_at?: string | null
           created_at?: string
           distance_meters?: number | null
           duration_seconds: number
@@ -145,6 +150,7 @@ export type Database = {
           canonical_error?: string | null
           canonical_next_attempt_at?: string
           canonical_processed?: boolean
+          canonical_processed_at?: string | null
           created_at?: string
           distance_meters?: number | null
           duration_seconds?: number
@@ -491,6 +497,40 @@ export type Database = {
           expires_at?: string
           key?: string
           owner?: string
+        }
+        Relationships: []
+      }
+      fitness_recovery_audit: {
+        Row: {
+          action: string
+          actor_id: string | null
+          completed_at: string | null
+          created_at: string
+          id: string
+          reason: string
+          status: string
+          target_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          reason: string
+          status?: string
+          target_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          reason?: string
+          status?: string
+          target_id?: string
         }
         Relationships: []
       }
@@ -1062,6 +1102,7 @@ export type Database = {
         Args: { field: string; provider: string }
         Returns: number
       }
+      fitness_user_source_status: { Args: { p_user_id: string }; Returns: Json }
       get_pending_garmin_batch: {
         Args: { p_limit?: number }
         Returns: {
@@ -1095,6 +1136,15 @@ export type Database = {
       ingest_garmin_batch_records: { Args: { p_items: Json }; Returns: Json }
       release_fitness_lease: {
         Args: { p_key: string; p_owner: string }
+        Returns: undefined
+      }
+      requeue_fitness_upload: {
+        Args: {
+          p_actor: string
+          p_id: string
+          p_kind: string
+          p_reason: string
+        }
         Returns: undefined
       }
       save_refreshed_fitness_tokens: {

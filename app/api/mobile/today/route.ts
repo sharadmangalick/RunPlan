@@ -89,7 +89,7 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    const { plan,analysis,profile,inputVersion } = await getTrainingContext(adminClient,auth.userId,{ upcomingOnSunday:false })
+    const { plan,analysis,profile,inputVersion,dataFreshness } = await getTrainingContext(adminClient,auth.userId,{ upcomingOnSunday:false })
     const clock = localClock(new Date(),profile.timezone)
 
     // Find today's workout
@@ -99,6 +99,7 @@ export async function GET(request: NextRequest) {
     if (!todayPlan || todayPlan.workout_type === 'rest') {
       return NextResponse.json({
         date: clock.date,
+        data_freshness: dataFreshness,
         recommendation_status: 'rest',
         title: 'Rest Day',
         description: todayPlan?.description || 'Take it easy today. Recovery is part of the plan.',
@@ -114,6 +115,7 @@ export async function GET(request: NextRequest) {
     // Determine recommendation status based on recovery
     let status: 'do' | 'modify' | 'rest' = 'do'
     const warnings: string[] = []
+    if (dataFreshness.status !== 'current') warnings.push(dataFreshness.message)
 
     if (analysis.resting_hr.available && analysis.resting_hr.status === 'concern') {
       status = 'modify'
@@ -134,6 +136,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       date: clock.date,
       input_version: inputVersion,
+      data_freshness: dataFreshness,
       recommendation_status: status,
       title: todayPlan.title,
       description: todayPlan.description,

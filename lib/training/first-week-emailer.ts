@@ -12,6 +12,8 @@ import type { AllPlatformData, DistanceUnit } from '../platforms/interface'
 import { displayDistance, distanceLabel } from '../platforms/interface'
 import { RACE_NAMES } from './constants'
 import { localClock, localDate, DEFAULT_TIME_ZONE } from '@/lib/dates'
+import { describeDataFreshness,type DataFreshness } from '@/lib/data/freshness'
+import { generateFreshnessHtml } from './email/data-freshness'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -73,7 +75,8 @@ export function generateFirstWeekEmailHtml(
   platformData: AllPlatformData | null,
   dashboardUrl: string,
   platform?: 'garmin' | 'apple_health',
-  distanceUnit: DistanceUnit = 'mi'
+  distanceUnit: DistanceUnit = 'mi',
+  dataFreshness?: DataFreshness
 ): string {
   const timeZone = user.timezone || DEFAULT_TIME_ZONE
   const { dayName, daysRemaining } = getTodayInfo(timeZone)
@@ -138,6 +141,7 @@ export function generateFirstWeekEmailHtml(
           </tr>
 
           <!-- Welcome Message -->
+          ${generateFreshnessHtml(dataFreshness || (platformData ? describeDataFreshness(platformData) : null))}
           <tr>
             <td style="padding: 24px;">
               <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px 0;">

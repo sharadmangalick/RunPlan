@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const { plan,weekStart,profile,inputVersion } = await getTrainingContext(adminClient,auth.userId)
+    const { plan,weekStart,profile,inputVersion,dataFreshness } = await getTrainingContext(adminClient,auth.userId)
 
     // Map plan days to week dates
     const days = DAYS_ORDER.map((dayName, index) => {
@@ -101,6 +101,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       week_start: weekStart,
       input_version: inputVersion,
+      data_freshness: dataFreshness,
       summary,
       days,
     })

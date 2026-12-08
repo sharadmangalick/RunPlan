@@ -14,6 +14,12 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-07T16:
 afterEach(() => { vi.useRealTimers() })
 
 describe('honest health freshness', () => {
+  it('does not count estimated-only heart rate or future workouts as evidence of a current feed',() => {
+    const data = empty()
+    data.heartRate = [{ date:'2026-12-07',resting_hr:60,resting_hr_estimated:true }]
+    data.activities = [run('2027-01-01')]
+    expect(isDataStale(data)).toBe(true)
+  })
   it('does not treat activity-only heart rate as a resting measurement or recovery input',() => {
     const data = empty()
     data.heartRate = [{ date:'2026-12-07',avg_hr:140,max_hr:165 }]

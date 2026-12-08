@@ -15,6 +15,8 @@ import { displayDistance, distanceLabel, distanceLabelShort, paceLabel } from '.
 import { buildHealthSnapshot, determineRecoveryStatus } from './email/health-snapshot'
 import { getRaceName, getWeekDates, calculateWeeksUntilRace, buildPriorWeekRecap, buildPlanExplanation } from './email/week-context'
 import { generatePriorWeekRecapHtml, generatePlanExplanationHtml, generateCoachCornerHtml } from './email/html-sections'
+import { describeDataFreshness,type DataFreshness } from '@/lib/data/freshness'
+import { generateFreshnessHtml } from './email/data-freshness'
 
 /**
  * Generate HTML email content
@@ -29,7 +31,8 @@ export function generateEmailHtml(
   platform?: 'garmin' | 'apple_health',
   distanceUnit: DistanceUnit = 'mi',
   insights?: Insight[],
-  trainingInsights?: TrainingInsight[]
+  trainingInsights?: TrainingInsight[],
+  dataFreshness?: DataFreshness
 ): string {
   const week = getWeekDates(user.timezone)
   const weeksToRace = calculateWeeksUntilRace(config.goal_date,user.timezone)
@@ -144,6 +147,7 @@ export function generateEmailHtml(
           </tr>
 
           <!-- Recovery Status Banner -->
+          ${generateFreshnessHtml(dataFreshness || (platformData ? describeDataFreshness(platformData) : null))}
           <tr>
             <td style="padding: 0;">
               <table width="100%" cellpadding="0" cellspacing="0" style="background-color: ${recoveryStatus.color}15; border-left: 4px solid ${recoveryStatus.color};">

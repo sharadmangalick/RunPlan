@@ -15,8 +15,9 @@ interface PreparedMessage extends Omit<PreparedEmail,'timeZone'> { type:EmailTyp
 export const PLAN_EMAIL_HISTORY_FILTER = 'message_type.is.null,message_type.in.(weekly,first_week)'
 const columns = 'id,delivery_key,platform,payload,first_attempt_at,status,message_type,provider_id'
 const isPlan = (type:EmailType) => type === 'weekly' || type === 'first_week'
-function isEmailType(value:string):value is EmailType { return emailTypes.some(type => type === value) }
-function isEmailPayload(value:unknown):value is EmailPayload {
+export function isEmailType(value:string):value is EmailType { return emailTypes.some(type => type === value) }
+export function emailLeaseKey(userId:string,type:EmailType) { return isPlan(type) ? `email:${userId}` : `email:${type}:${userId}` }
+export function isEmailPayload(value:unknown):value is EmailPayload {
   return !!value && typeof value === 'object' && 'from' in value && typeof value.from === 'string'
     && 'to' in value && typeof value.to === 'string' && 'subject' in value && typeof value.subject === 'string'
     && ('html' in value && typeof value.html === 'string' || 'text' in value && typeof value.text === 'string')
@@ -38,8 +39,8 @@ export async function deliverEmail(db:SupabaseClient<Database>,input:PreparedMes
   return result
 }
 
-export function resumeEmail(db:SupabaseClient<Database>,userId:string,type:EmailType):Promise<DeliveryResult | null> {
-  return processDelivery(db,{ userId,type })
+export function resumeEmail(db:SupabaseClient<Database>,userId:string,type:EmailType,expectedDeliveryId?:string):Promise<DeliveryResult | null> {
+  return processDelivery(db,{ userId,type,expectedDeliveryId })
 }
 
 export async function recoverPendingEmails(db:SupabaseClient<Database>,userId?:string) {
@@ -84,8 +85,8 @@ export async function recoverPendingEmails(db:SupabaseClient<Database>,userId?:s
   return results
 }
 
-async function processDelivery(db:SupabaseClient<Database>,input:PreparedMessage | { userId:string; type:EmailType }):Promise<DeliveryResult | null> {
-  const key = isPlan(input.type) ? `email:${input.userId}` : `email:${input.type}:${input.userId}`
+async function processDelivery(db:SupabaseClient<Database>,input:PreparedMessage | { userId:string; type:EmailType; expectedDeliveryId?:string }):Promise<DeliveryResult | null> {
+  const key = emailLeaseKey(input.userId,input.type)
   const owner = await acquireLease(db,key)
   if (!owner) return { status:'busy',messageId:null }
   let deliveryId:string | undefined
@@ -94,6 +95,8 @@ async function processDelivery(db:SupabaseClient<Database>,input:PreparedMessage
     pendingQuery = isPlan(input.type) ? pendingQuery.in('message_type',['weekly','first_week']) : pendingQuery.eq('message_type',input.type)
     const { data:pending,error:pendingError } = await pendingQuery.maybeSingle()
     if (pendingError) throw new Error(`Failed to load pending email: ${pendingError.message}`)
+    if ('expectedDeliveryId' in input && input.expectedDeliveryId && pending?.id !== input.expectedDeliveryId)
+      throw new Error('Pending delivery changed; refresh operations before retrying')
     let delivery:Delivery
     if (pending) {
       delivery = pending

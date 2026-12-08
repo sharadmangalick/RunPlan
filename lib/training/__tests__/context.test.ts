@@ -23,19 +23,25 @@ describe('shared versioned weekly plan', () => {
   it('reuses one snapshot and invalidates on configuration, data, calendar day and week changes', async () => {
     let dataRevision = 1
     let baseline = 20
+    let pending = 0
+    let changeWhileReadingCache = false
     const history = new Map<string,Record<string,unknown>>()
     let writes = 0
     const fetch = vi.fn(async (input: RequestInfo | URL,init?: RequestInit) => {
       const url = new URL(String(input))
       const table = url.pathname.split('/').pop()
       let data: unknown = []
+      if (table === 'fitness_user_source_status') return new Response(JSON.stringify({ last_delivery_at:null,last_ingested_at:null,pending,overdue:0,quarantined:0,reconnect_required:false }),{ status:200 })
       if (init?.method === 'POST' && table === 'plan_history') {
         const row = JSON.parse(String(init.body))
         history.set(row.week_start_date,row); writes++
       } else if (table === 'fitness_data_state') data = { revision:dataRevision }
       else if (table === 'training_configs') data = { user_id:'user',goal_category:'non_race',goal_type:'maintain_fitness',goal_date:null,current_weekly_mileage:baseline,runs_per_week:4,preferred_long_run_day:'sunday',taper_weeks:3,intensity_preference:'normal',goal_time_minutes:null,custom_distance_miles:null }
       else if (table === 'user_profiles') data = { id:'user',timezone:'America/Los_Angeles',distance_unit:'mi',preferred_platform:'garmin' }
-      else if (table === 'plan_history') data = history.get((url.searchParams.get('week_start_date') || '').replace('eq.','')) || null
+      else if (table === 'plan_history') {
+        data = history.get((url.searchParams.get('week_start_date') || '').replace('eq.','')) || null
+        if (changeWhileReadingCache) { dataRevision++;changeWhileReadingCache = false }
+      }
       return new Response(JSON.stringify(data),{ status:200 })
     })
     const db = createClient('https://example.supabase.co','test',{ global:{ fetch } })
@@ -45,6 +51,14 @@ describe('shared versioned weekly plan', () => {
     expect(same.cached).toBe(true)
     expect(same.plan).toEqual(first.plan)
     expect(writes).toBe(1)
+    pending = 1
+    const queued = await getTrainingContext(db,'user')
+    expect(queued.cached).toBe(true)
+    expect(queued.dataFreshness.status).toBe('processing')
+    pending = 0
+    changeWhileReadingCache = true
+    const changedDuringRead = await getTrainingContext(db,'user')
+    expect(changedDuringRead.inputVersion).not.toBe(first.inputVersion)
     baseline = 30
     const reconfigured = await getTrainingContext(db,'user')
     expect(reconfigured.cached).toBe(false)
