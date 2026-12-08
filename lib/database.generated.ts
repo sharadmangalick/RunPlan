@@ -959,6 +959,7 @@ export type Database = {
           onboarding_completed_at: string | null
           onboarding_status: string | null
           preferred_platform: string | null
+          strava_retired_at: string | null
           timezone: string | null
           updated_at: string | null
         }
@@ -972,6 +973,7 @@ export type Database = {
           onboarding_completed_at?: string | null
           onboarding_status?: string | null
           preferred_platform?: string | null
+          strava_retired_at?: string | null
           timezone?: string | null
           updated_at?: string | null
         }
@@ -984,6 +986,7 @@ export type Database = {
           onboarding_completed_at?: string | null
           onboarding_status?: string | null
           preferred_platform?: string | null
+          strava_retired_at?: string | null
           timezone?: string | null
           updated_at?: string | null
         }

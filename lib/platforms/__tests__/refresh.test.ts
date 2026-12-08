@@ -2,13 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import { freshConnectionTokens } from '../refresh'
 import { freshGarminTokens } from '../garmin/tokens'
-import { getStravaSyncData } from '../strava/sync'
 import { GarminAdapter } from '../garmin/adapter'
-import { StravaAdapter } from '../strava/adapter'
 import type { PlatformTokens } from '../interface'
 
 vi.mock('@/lib/encryption',() => ({ decryptTokens:(value:string) => JSON.parse(value),encryptTokens:(value:unknown) => ({ tokens_encrypted:JSON.stringify(value),iv:'iv' }) }))
-const tokens = { access_token:'old',refresh_token:'old-refresh',expires_at:0,athlete_id:42 }
+const tokens = { access_token:'old',refresh_token:'old-refresh',expires_at:0,user_id:'routing-id',token_type:'Bearer' }
 function harness(initial:PlatformTokens = tokens) {
   const state = { owner:'',stored:initial,failSave:false,saved:0 }
   const fetch = vi.fn(async (url:RequestInfo | URL,options?:RequestInit) => {
@@ -23,7 +21,7 @@ function harness(initial:PlatformTokens = tokens) {
       if (state.failSave) return json({ message:'write rejected' },400)
       state.stored = JSON.parse(input.p_tokens_encrypted);state.saved++;return new Response(null,{ status:204 })
     }
-    return json({ tokens_encrypted:JSON.stringify(state.stored),iv:'iv',status:'active',platform:'user_id' in initial ? 'garmin' : 'strava' })
+    return json({ tokens_encrypted:JSON.stringify(state.stored),iv:'iv',status:'active',platform:'garmin' })
   })
   return { db:createClient('https://example.supabase.co','test',{ global:{ fetch } }),state }
 }
@@ -34,7 +32,7 @@ describe('cross-request OAuth rotation', () => {
   it('refreshes once and rereads persisted credentials for a concurrent stale caller', async () => {
     const { db,state } = harness()
     const refresh = vi.fn(async (current:typeof tokens) => ({ ...current,access_token:'new',refresh_token:'new-refresh',expires_at:expires() }))
-    const results = await Promise.all(Array.from({ length:2 },() => freshConnectionTokens(db,'user','connection','strava',valid,refresh)))
+    const results = await Promise.all(Array.from({ length:2 },() => freshConnectionTokens(db,'user','connection','garmin',valid,refresh)))
     expect(refresh).toHaveBeenCalledOnce()
     expect(state.saved).toBe(1)
     expect(results.map(value => value.access_token)).toEqual(['new','new'])
@@ -43,22 +41,14 @@ describe('cross-request OAuth rotation', () => {
   it('does not return unpersisted credentials and releases a failed refresh claim', async () => {
     const { db,state } = harness()
     state.failSave = true
-    await expect(freshConnectionTokens(db,'user','connection','strava',valid,async current => ({ ...current,expires_at:expires() }))).rejects.toThrow('Failed to persist')
+    await expect(freshConnectionTokens(db,'user','connection','garmin',valid,async current => ({ ...current,expires_at:expires() }))).rejects.toThrow('Failed to persist')
     expect(state.stored.access_token).toBe('old')
     expect(state.owner).toBe('')
   })
-  it('preserves Garmin routing and Strava athlete identities across rotations', async () => {
+  it('preserves Garmin routing identities across rotations', async () => {
     const garmin = { access_token:'old',refresh_token:'refresh',expires_at:0,user_id:'routing-id',token_type:'Bearer' }
     const first = harness(garmin)
     vi.spyOn(GarminAdapter.prototype,'refreshTokens').mockResolvedValue({ success:true,tokens:{ ...garmin,user_id:'',expires_at:expires() } })
     expect((await freshGarminTokens(first.db,'user','connection')).user_id).toBe('routing-id')
-    const second = harness()
-    vi.spyOn(StravaAdapter.prototype,'refreshTokens').mockResolvedValue({ success:true,tokens:{ ...tokens,athlete_id:0,expires_at:expires() } })
-    vi.spyOn(StravaAdapter.prototype,'getAllData').mockImplementation(async current => {
-      expect(second.state.saved).toBe(1)
-      expect(current).toMatchObject({ athlete_id:42 })
-      return { activities:[],sleep:[],heartRate:[],dailySummaries:[] }
-    })
-    await getStravaSyncData(second.db,'user',{ id:'connection',tokens_encrypted:'stale-snapshot',iv:'iv' })
   })
 })

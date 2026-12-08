@@ -89,9 +89,6 @@ async function getAdminData() {
   const garminActive = connections?.filter(c => c.platform === 'garmin' && c.status === 'active').length || 0
   const garminExpired = connections?.filter(c => c.platform === 'garmin' && c.status === 'expired').length || 0
   const garminError = connections?.filter(c => c.platform === 'garmin' && c.status === 'error').length || 0
-  const stravaActive = connections?.filter(c => c.platform === 'strava' && c.status === 'active').length || 0
-  const stravaExpired = connections?.filter(c => c.platform === 'strava' && c.status === 'expired').length || 0
-  const stravaError = connections?.filter(c => c.platform === 'strava' && c.status === 'error').length || 0
 
   // Get email stats (last 30 days)
   const thirtyDaysAgo = new Date()
@@ -214,7 +211,6 @@ async function getAdminData() {
     },
     platforms: {
       garmin: { active: garminActive, expired: garminExpired, error: garminError },
-      strava: { active: stravaActive, expired: stravaExpired, error: stravaError },
     },
     emails: {
       sent: emailsSent,

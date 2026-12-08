@@ -44,21 +44,16 @@ export function isDataStale(data: AllPlatformData | Activity[]): boolean {
  */
 export function generateResyncEmailHtml(
   user: UserProfile,
-  platforms: ('garmin' | 'strava')[],
+  platforms: 'garmin'[],
   dashboardUrl: string
 ): string {
   const firstName = user.name?.split(' ')[0] || 'there'
 
-  // Build platform-specific copy
-  const platformNames = platforms.map(p => p === 'garmin' ? 'Garmin Connect' : 'Strava')
-  const platformLabel = platformNames.length === 2
-    ? 'Garmin Connect and Strava'
-    : platformNames[0]
-  const accountWord = platformNames.length === 2 ? 'accounts' : 'account'
-  const connectionWord = platformNames.length === 2 ? 'connections need' : 'connection needs'
-  const ctaLabel = platformNames.length === 2
-    ? 'Reconnect Your Accounts'
-    : `Reconnect ${platformNames[0]}`
+  if (!platforms.length) throw new Error('No supported platform to reconnect')
+  const platformLabel = 'Garmin Connect'
+  const accountWord = 'account'
+  const connectionWord = 'connection needs'
+  const ctaLabel = 'Reconnect Garmin Connect'
 
   return `<!DOCTYPE html>
 <html>

@@ -6,7 +6,7 @@
  * fires when the data is meaningful enough to be actionable.
  *
  * Designed for graceful degradation:
- * - Tier 1 (activity insights): works for all users (Garmin + Strava)
+ * - Tier 1 (activity insights): works for Garmin and Apple Health users
  * - Tier 1.5 (compliance): requires prior week's plan from plan_history
  * - Tier 2 (recovery/physiology): Garmin-only (needs health data)
  */
@@ -487,7 +487,7 @@ export interface InsightGeneratorInput {
   platformData: AllPlatformData
   analysis: AnalysisResults
   priorWeekPlan: TrainingPlan | null
-  platform: 'garmin' | 'strava' | null
+  platform: 'garmin' | 'apple_health' | null
   unit: DistanceUnit
 }
 

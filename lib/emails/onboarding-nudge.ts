@@ -78,7 +78,7 @@ function getConnectPlatformContent(name: string, dashboardUrl: string): string {
       To get your first personalized training plan, we just need to connect your running data. It takes about 30 seconds:
     </p>
     <ol style="font-size: 15px; color: #374151; line-height: 1.8; margin: 0 0 24px 0; padding-left: 20px;">
-      <li>Connect your <strong>Garmin</strong> or <strong>Strava</strong> account</li>
+      <li>Connect your <strong>Garmin</strong> account</li>
       <li>Tell us your running goals</li>
       <li>Get your plan delivered every Monday</li>
     </ol>

@@ -1,4 +1,4 @@
-import { GarminLogo, StravaLogo } from './PlatformLogos'
+import { GarminLogo } from './PlatformLogos'
 
 export default function FeaturesSection() {
   return (
@@ -17,9 +17,7 @@ export default function FeaturesSection() {
           <div className="bg-gradient-to-br from-blue-50 to-blue-100 border-2 border-blue-200 rounded-3xl p-8 hover:border-blue-300 hover:shadow-lg transition-all group">
             <div className="flex items-center gap-3 mb-5">
               <GarminLogo className="w-10 h-10" />
-              <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center shadow-sm">
-                <StravaLogo className="w-5 h-5 text-[#FC4C02]" />
-              </div>
+
             </div>
             <h3 className="text-xl font-bold text-slate-900 mb-3">No Logging Required</h3>
             <p className="text-slate-700 leading-relaxed">

@@ -17,11 +17,12 @@ import type { AnalysisResults } from '@/lib/training/analyzer'
 import type { Insight } from '@/lib/training/adaptations'
 import { setUserId, trackPlatformConnection } from '@/components/GoogleAnalytics'
 import type { DistanceUnit } from '@/lib/platforms/interface'
+import { STRAVA_RETIREMENT_MESSAGE } from '@/lib/platforms/retirement'
 
 type OnboardingStatus = 'not_started' | 'platform_connected' | 'goals_set' | 'completed' | 'skipped'
 
 interface Connection {
-  platform: 'garmin' | 'strava'
+  platform: 'garmin'
   status: 'active' | 'expired' | 'error'
 }
 
@@ -44,8 +45,6 @@ interface GeneratedPlanData {
 
 // Map error codes to user-friendly messages
 const ERROR_MESSAGES: Record<string, string> = {
-  strava_auth_failed: 'Failed to start Strava authorization. Please try again.',
-  strava_denied: 'You declined to connect your Strava account.',
   garmin_auth_failed: 'Failed to start Garmin authorization. Please try again.',
   garmin_denied: 'You declined to connect your Garmin account.',
   no_code: 'No authorization code received.',
@@ -55,7 +54,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   encryption_failed: 'Failed to securely store your connection.',
   db_error: 'Failed to save your connection. Please try again.',
   verification_failed: 'Connection saved but could not be verified.',
-  strava_callback_failed: 'Something went wrong. Please try again.',
   garmin_callback_failed: 'Something went wrong. Please try again.',
 }
 
@@ -76,7 +74,7 @@ export default function DashboardClient() {
   const [mileageBannerDismissed, setMileageBannerDismissed] = useState(false)
   const [migrationBannerDismissed, setMigrationBannerDismissed] = useState(false)
   const [distanceUnit, setDistanceUnit] = useState<DistanceUnit>('mi')
-  const [stravaAutoDetected, setStravaAutoDetected] = useState(false)
+  const [stravaRetired, setStravaRetired] = useState(false)
   const router = useRouter()
   const searchParams = useSearchParams()
   const supabase = createBrowserClient()
@@ -99,12 +97,7 @@ export default function DashboardClient() {
 
     // Track platform connection success from OAuth callback
     const successParam = searchParams.get('success')
-    if (successParam === 'strava_connected') {
-      trackPlatformConnection('strava')
-      setConnectionError(null)
-      // Clean up URL
-      router.replace('/dashboard', { scroll: false })
-    } else if (successParam === 'garmin_connected') {
+    if (successParam === 'garmin_connected') {
       trackPlatformConnection('garmin')
       setConnectionError(null)
       // Clean up URL
@@ -115,7 +108,7 @@ export default function DashboardClient() {
     const errorParam = searchParams.get('error')
     if (errorParam) {
       const flowId = searchParams.get('flow') || undefined
-      const message = ERROR_MESSAGES[errorParam] || 'An error occurred connecting to Strava.'
+      const message = errorParam.startsWith('strava_') ? STRAVA_RETIREMENT_MESSAGE : ERROR_MESSAGES[errorParam] || 'An error occurred connecting to Garmin.'
       setConnectionError({ message, flowId })
       // Clean up URL but keep error visible
       router.replace('/dashboard', { scroll: false })
@@ -139,7 +132,7 @@ export default function DashboardClient() {
       // Load user profile including onboarding status and distance unit
       const { data: profileData } = await (supabase as any)
         .from('user_profiles')
-        .select('onboarding_status, distance_unit, preferred_platform')
+        .select('onboarding_status, distance_unit, strava_retired_at')
         .eq('id', user.id)
         .single()
 
@@ -148,16 +141,15 @@ export default function DashboardClient() {
       if (profileData?.distance_unit) {
         setDistanceUnit(profileData.distance_unit as DistanceUnit)
       }
-      // Check if user has Strava connection for auto-detection indicator
-      if (profileData?.preferred_platform === 'strava' && profileData?.distance_unit) {
-        setStravaAutoDetected(true)
-      }
+      setStravaRetired(!!profileData?.strava_retired_at)
 
       // Load connections
       const { data: connectionsData } = await supabase
         .from('platform_connections')
         .select('platform, status')
         .eq('user_id', user.id)
+        .eq('platform', 'garmin')
+        .neq('status', 'deregistered')
 
       if (connectionsData) {
         setConnections(connectionsData as Connection[])
@@ -258,17 +250,12 @@ export default function DashboardClient() {
     router.push('/')
   }
 
-  const handleStravaConnect = () => {
-    // Redirect to Strava OAuth
-    window.location.href = '/api/connect/strava'
-  }
-
   const handleGarminConnect = () => {
     // Redirect to Garmin OAuth
     window.location.href = '/api/connect/garmin'
   }
 
-  const handleDisconnect = async (platform: 'garmin' | 'strava') => {
+  const handleDisconnect = async (platform: 'garmin') => {
     if (!user) return
 
     if (confirm(`Are you sure you want to disconnect ${platform}?`)) {
@@ -342,7 +329,6 @@ export default function DashboardClient() {
   }
 
   const garminConnection = connections.find(c => c.platform === 'garmin')
-  const stravaConnection = connections.find(c => c.platform === 'strava')
 
   const handleOnboardingComplete = () => {
     setShowOnboarding(false)
@@ -482,22 +468,23 @@ export default function DashboardClient() {
         )}
 
         {/* Platform Connections */}
+        {stravaRetired && (
+          <div role="status" className="mb-6 rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-900">
+            <p className="font-semibold">Strava integration has been retired</p>
+            <p className="mt-1 text-sm">{garminConnection?.status === 'active'
+              ? 'Your Garmin connection continues to provide training data. Your saved goals and history are unchanged.'
+              : 'Your saved goals and history are unchanged. Connect Garmin below to resume plans and weekly emails based on current data.'}</p>
+          </div>
+        )}
         <section>
           <h2 className="text-xl font-bold text-gray-900 mb-4">Connect Your Fitness Platform</h2>
-          <div className="grid md:grid-cols-2 gap-4">
+          <div className="grid gap-4">
             <PlatformConnector
               platform="garmin"
               connected={!!garminConnection}
               status={garminConnection?.status}
               onConnect={handleGarminConnect}
               onDisconnect={() => handleDisconnect('garmin')}
-            />
-            <PlatformConnector
-              platform="strava"
-              connected={!!stravaConnection}
-              status={stravaConnection?.status}
-              onConnect={handleStravaConnect}
-              onDisconnect={() => handleDisconnect('strava')}
             />
           </div>
         </section>
@@ -710,7 +697,7 @@ export default function DashboardClient() {
                 refreshing={planLoading}
                 intensityPreference={config?.intensity_preference || 'normal'}
                 onIntensityChange={handleIntensityChange}
-                platform={garminConnection ? 'garmin' : stravaConnection ? 'strava' : undefined}
+                platform={garminConnection ? 'garmin' : undefined}
                 distanceUnit={distanceUnit}
                 insights={currentPlan.insights}
               />
@@ -746,7 +733,6 @@ export default function DashboardClient() {
         <GoalWizard
           initialConfig={config}
           distanceUnit={distanceUnit}
-          stravaAutoDetected={stravaAutoDetected}
           onClose={() => setShowGoalWizard(false)}
           onSave={() => {
             setShowGoalWizard(false)

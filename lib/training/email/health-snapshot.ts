@@ -68,7 +68,7 @@ export function determineRecoveryStatus(analysis: AnalysisResults): RecoveryStat
   }
 }
 
-export function buildHealthSnapshot(analysis: AnalysisResults, platform?: 'garmin' | 'strava'): HealthMetric[] {
+export function buildHealthSnapshot(analysis: AnalysisResults, platform?: 'garmin' | 'apple_health'): HealthMetric[] {
   const snapshot: HealthMetric[] = []
 
   if (analysis.resting_hr.available || analysis.resting_hr.estimated) {

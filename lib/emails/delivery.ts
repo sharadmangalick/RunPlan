@@ -3,7 +3,7 @@ import { acquireLease, releaseLease } from '@/lib/data/leases'
 import { localDate } from '@/lib/dates'
 
 interface EmailPayload { from:string; to:string; subject:string; html:string }
-interface Delivery { id:string; delivery_key:string; payload:EmailPayload | null; first_attempt_at:string; status:'pending' | 'sent' }
+interface Delivery { id:string; delivery_key:string; platform:string; payload:EmailPayload | null; first_attempt_at:string; status:'pending' | 'sent' }
 interface PreparedEmail { userId:string; timeZone:string; platform:string; note?:string; payload:EmailPayload }
 
 export async function deliverWeeklyEmail(db:SupabaseClient, input:PreparedEmail): Promise<'sent' | 'skipped'> {
@@ -22,7 +22,7 @@ async function processWeeklyDelivery(db:SupabaseClient, input:PreparedEmail | { 
   if (!owner) return 'skipped'
   let deliveryId:string | undefined
   try {
-    const { data:pending,error:pendingError } = await db.from('email_deliveries').select('id,delivery_key,payload,first_attempt_at,status')
+    const { data:pending,error:pendingError } = await db.from('email_deliveries').select('id,delivery_key,platform,payload,first_attempt_at,status')
       .eq('user_id',input.userId).eq('status','pending').maybeSingle()
     if (pendingError) throw new Error(`Failed to load pending email: ${pendingError.message}`)
     let delivery: Delivery
@@ -30,6 +30,7 @@ async function processWeeklyDelivery(db:SupabaseClient, input:PreparedEmail | { 
       delivery = pending as Delivery
     } else {
       if (!('payload' in input)) return null
+      if (input.platform === 'strava') throw new Error('Strava delivery is retired')
       const { data:recent,error:recentError } = await db.from('email_history').select('id').eq('user_id',input.userId).eq('status','sent')
         .gte('sent_at',new Date(Date.now() - 23 * 3600000).toISOString()).limit(1)
       if (recentError) throw new Error(`Failed to check email history: ${recentError.message}`)
@@ -39,11 +40,12 @@ async function processWeeklyDelivery(db:SupabaseClient, input:PreparedEmail | { 
       if (existingError) throw new Error(`Failed to check email delivery: ${existingError.message}`)
       if (existing?.status === 'sent') return 'skipped'
       const { data:created,error:createError } = await db.from('email_deliveries').insert({ user_id:input.userId,delivery_key:deliveryKey,
-        platform:input.platform,history_note:input.note || null,payload:input.payload }).select('id,delivery_key,payload,first_attempt_at,status').single()
+        platform:input.platform,history_note:input.note || null,payload:input.payload }).select('id,delivery_key,platform,payload,first_attempt_at,status').single()
       if (createError) throw new Error(`Failed to prepare email delivery: ${createError.message}`)
       delivery = created as Delivery
     }
     deliveryId = delivery.id
+    if (delivery.platform === 'strava') throw new Error('Retired Strava delivery requires operator reconciliation')
     // Resend retains idempotency keys for 24 hours; never blind-retry an ambiguous older send.
     if (Date.now() - new Date(delivery.first_attempt_at).getTime() >= 23 * 3600000) throw new Error('Pending email exceeds the safe idempotency window; operator review required')
     if (!delivery.payload) throw new Error('Pending email has no frozen payload')

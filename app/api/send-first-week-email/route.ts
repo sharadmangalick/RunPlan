@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       .from('platform_connections')
       .select('*')
       .eq('user_id', user.id)
-      .eq('status', 'active') as { data: PlatformConnection[] | null; error: any }
+      .eq('status', 'active').eq('platform', 'garmin') as { data: PlatformConnection[] | null; error: any }
 
     if (connError || !connections || connections.length === 0) {
       console.error('Connection error:', connError)
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Use preferred platform or first available
-    const preferredPlatform = profile.preferred_platform || 'strava'
+    const preferredPlatform = 'garmin'
     const connection = connections.find(c => c.platform === preferredPlatform) || connections[0]
 
     console.log(`Fetching data from ${connection.platform} for first week email...`)
@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
       plan,
       platformData,
       dashboardUrl,
-      connection.platform as 'garmin' | 'strava',
+      connection.platform as 'garmin',
       distanceUnit
     )
     const emailSubject = generateFirstWeekEmailSubject(profile.name)

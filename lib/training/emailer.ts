@@ -26,7 +26,7 @@ export function generateEmailHtml(
   plan: TrainingPlan,
   platformData: AllPlatformData | null,
   goalsUpdateUrl?: string,
-  platform?: 'garmin' | 'strava',
+  platform?: 'garmin' | 'apple_health',
   distanceUnit: DistanceUnit = 'mi',
   insights?: Insight[],
   trainingInsights?: TrainingInsight[]
@@ -182,21 +182,6 @@ export function generateEmailHtml(
               ${platform === 'garmin' ? `
               <p style="color: #999; font-size: 11px; margin: 12px 0 0 0;">This data was created using data provided by Garmin.</p>
               ` : ''}
-            </td>
-          </tr>
-          ` : platform === 'strava' ? `
-          <tr>
-            <td style="padding: 24px;">
-              <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #e3f2fd; border-radius: 8px; border-left: 4px solid #2196f3;">
-                <tr>
-                  <td style="padding: 16px;">
-                    <strong style="color: #0d47a1; font-size: 14px;">Health Snapshot</strong>
-                    <p style="color: #1565c0; font-size: 13px; margin: 8px 0 0 0;">
-                      Health metrics aren't available from Strava. Your plan is personalized based on your training patterns. For sleep, stress, and recovery insights, connect a Garmin device at <a href="https://www.runplan.fun/dashboard" style="color: #0d47a1;">runplan.fun/dashboard</a>.
-                    </p>
-                  </td>
-                </tr>
-              </table>
             </td>
           </tr>
           ` : ''}

@@ -17,7 +17,7 @@ import {
 type OnboardingStatus = 'not_started' | 'platform_connected' | 'goals_set' | 'completed' | 'skipped'
 
 interface Connection {
-  platform: 'garmin' | 'strava'
+  platform: 'garmin'
   status: 'active' | 'expired' | 'error'
 }
 
@@ -53,7 +53,7 @@ export default function OnboardingFlow({
 
   // Determine current step based on actual state
   const getCurrentStep = (): number => {
-    const hasConnection = connections.length > 0
+    const hasConnection = connections.some(connection => connection.platform === 'garmin' && connection.status === 'active')
     const hasConfig = config !== null
 
     if (!hasConnection) return 1
@@ -75,11 +75,7 @@ export default function OnboardingFlow({
     window.location.href = '/api/connect/garmin'
   }
 
-  const handleStravaConnect = () => {
-    window.location.href = '/api/connect/strava'
-  }
-
-  const handleDisconnect = async (platform: 'garmin' | 'strava') => {
+  const handleDisconnect = async (platform: 'garmin') => {
     // This shouldn't really happen in onboarding, but handle it
     onConnectionsChange()
   }
@@ -175,7 +171,6 @@ export default function OnboardingFlow({
               <StepConnectPlatform
                 connections={connections}
                 onGarminConnect={handleGarminConnect}
-                onStravaConnect={handleStravaConnect}
                 onDisconnect={handleDisconnect}
               />
             )}

@@ -1,11 +1,11 @@
 /**
  * Platform Interface - Abstract interface for fitness data platforms
  *
- * Both Garmin and Strava adapters implement this interface, allowing
+ * Garmin and Apple Health adapters implement this interface, allowing
  * the training logic to work with normalized data from any platform.
  */
 
-export type PlatformName = 'garmin' | 'strava' | 'apple_health'
+export type PlatformName = 'garmin' | 'apple_health'
 export type DistanceUnit = 'mi' | 'km'
 
 // Token types
@@ -17,14 +17,7 @@ export interface GarminOAuthTokens {
   token_type: string  // "Bearer"
 }
 
-export interface StravaTokens {
-  access_token: string
-  refresh_token: string
-  expires_at: number
-  athlete_id: number
-}
-
-export type PlatformTokens = GarminOAuthTokens | StravaTokens
+export type PlatformTokens = GarminOAuthTokens
 
 // Normalized data types (platform-agnostic)
 export type ActivityType = 'run' | 'bike' | 'swim' | 'walk' | 'hike' | 'strength' | 'other'
@@ -125,8 +118,7 @@ export interface FitnessPlatform {
 
   /**
    * Connect to the platform and obtain tokens
-   * For Garmin: uses email/password to authenticate
-   * For Strava: uses OAuth code from callback
+   * Garmin uses OAuth; Apple Health is uploaded through the mobile API.
    */
   connect(credentials: Record<string, string>): Promise<ConnectResult>
 
@@ -147,13 +139,11 @@ export interface FitnessPlatform {
 
   /**
    * Fetch sleep data for the specified number of days
-   * Note: Strava doesn't provide sleep data, returns empty array
    */
   getSleepData(tokens: PlatformTokens, days: number): Promise<SleepData[]>
 
   /**
    * Fetch heart rate data for the specified number of days
-   * Note: Strava provides HR only in activities, not daily summaries
    */
   getHeartRateData(tokens: PlatformTokens, days: number): Promise<HeartRateData[]>
 
@@ -190,7 +180,7 @@ export function normalizeActivityType(rawType: string): ActivityType {
     'body_weight_workout': 'strength',
     'indoor_climbing': 'strength',
 
-    // Strava types
+    // Historical activity labels
     'Run': 'run',
     'TrailRun': 'run',
     'VirtualRun': 'run',

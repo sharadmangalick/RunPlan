@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Image from 'next/image'
 
 interface PlatformConnectorProps {
-  platform: 'garmin' | 'strava'
+  platform: 'garmin'
   connected: boolean
   status?: 'active' | 'expired' | 'error'
   onConnect: () => void
@@ -34,18 +34,6 @@ export default function PlatformConnector({
       bgColor: 'bg-blue-50',
       borderColor: 'border-blue-200',
       description: 'Connect via Garmin\u2019s official OAuth',
-    },
-    strava: {
-      name: 'Strava',
-      icon: (
-        <svg viewBox="0 0 24 24" className="w-8 h-8" fill="currentColor">
-          <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/>
-        </svg>
-      ),
-      color: 'text-orange-600',
-      bgColor: 'bg-orange-50',
-      borderColor: 'border-orange-200',
-      description: 'Connect via OAuth (no password stored)',
     },
   }
 

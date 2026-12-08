@@ -14,9 +14,7 @@
 /app
   /api
     /connect/garmin/route.ts     — Garmin OAuth initiation
-    /connect/strava/route.ts     — Strava OAuth initiation
     /auth/callback/garmin/route.ts — Garmin OAuth callback
-    /auth/callback/strava/route.ts — Strava OAuth callback (via /api/strava/callback)
     /generate-plan/route.ts      — Plan generation endpoint
     /preview-email/route.ts      — Email preview
     /cron/send-emails/route.ts   — Weekly email cron job
@@ -30,7 +28,7 @@
 /components
   GoalWizard.tsx                 — 3-step goal configuration (race/fitness goals)
   TrainingPlanView.tsx           — Displays weekly training plan + health metrics
-  PlatformConnector.tsx          — Garmin/Strava connection cards
+  PlatformConnector.tsx          — Garmin connection card
   IntensitySelector.tsx          — Conservative/normal/aggressive plan intensity
   FullPlanOverview.tsx           — Multi-week plan view for race goals
   MileageMismatchBanner.tsx      — Alerts when configured vs actual mileage differs
@@ -48,9 +46,6 @@
     /garmin/
       adapter.ts                 — GarminAdapter implements PlatformAdapter
       client.ts                  — Garmin OAuth + API client
-    /strava/
-      adapter.ts                 — StravaAdapter implements PlatformAdapter
-      client.ts                  — Strava OAuth + API client
   /training/
     planner.ts                   — generateTrainingPlan(), generateDailyPlan(), phase logic
     analyzer.ts                  — analyzeHealthData() — RHR, sleep, stress, body battery
@@ -68,7 +63,7 @@
 
 ## Key Database Tables
 - `user_profiles` — id, email, onboarding_status, distance_unit, preferred_platform
-- `platform_connections` — user_id, platform (garmin/strava), status, encrypted tokens
+- `platform_connections` — user_id, platform (active Garmin only; historical Strava labels retained), status, encrypted tokens
 - `training_configs` — user_id, goal_category, goal_type, goal_date, goal_time_minutes, current_weekly_mileage, runs_per_week, experience_level, taper_weeks, email_day, email_enabled, intensity_preference
 - `generated_plans` — cached training plans with TTL
 
@@ -92,7 +87,7 @@ interface PlatformAdapter {
 6. Plan cached in DB, displayed on dashboard, emailed weekly
 
 ## Important Patterns
-- **Strava limitations:** No resting HR, no body battery, no stress data. Only activity HR available.
+- **Retired Strava:** Historical provider labels remain readable; no adapter, OAuth exchange, activity fetch or scheduled sync remains. Retired-only accounts must connect a supported source before receiving current plans.
 - **Injury recovery:** Uses 'recovery' phase — 0.7x multiplier, no speed work, easy runs only
 - **Run frequency:** `runs_per_week` field controls how many days have runs vs rest
 - **Distance units:** Stored in miles internally, converted for display via displayDistance()

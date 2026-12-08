@@ -13,7 +13,7 @@ import type { TrainingInsight } from '../insights'
 /**
  * Generate HTML for prior week recap section
  */
-export function generatePriorWeekRecapHtml(recap: PriorWeekRecap | null, platform?: 'garmin' | 'strava', unit: DistanceUnit = 'mi', deviceName?: string): string {
+export function generatePriorWeekRecapHtml(recap: PriorWeekRecap | null, platform?: 'garmin' | 'apple_health', unit: DistanceUnit = 'mi', deviceName?: string): string {
   if (!recap) {
     return `
       <tr>

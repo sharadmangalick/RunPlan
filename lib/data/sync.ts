@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getGarminSyncData } from '@/lib/platforms/garmin/sync'
-import { syncStravaConnection } from '@/lib/platforms/strava/sync'
 import { ingestPlatformData } from './fetch'
 import { DEFAULT_TIME_ZONE, localDate } from '@/lib/dates'
 
@@ -8,14 +7,10 @@ export async function syncUserFitnessData(supabase: SupabaseClient, userId: stri
   const { data:profile,error:profileError } = await supabase.from('user_profiles').select('timezone').eq('id',userId).single()
   if (profileError) throw new Error(`Failed to read sync time zone: ${profileError.message}`)
   const timeZone = profile.timezone || DEFAULT_TIME_ZONE
-  const { data:connections,error } = await supabase.from('platform_connections').select('id,platform,tokens_encrypted,iv').eq('user_id',userId).eq('status','active')
+  const { data:connections,error } = await supabase.from('platform_connections').select('id,platform,tokens_encrypted,iv').eq('user_id',userId).eq('status','active').eq('platform','garmin')
   if (error) throw new Error(`Failed to load fitness connections: ${error.message}`)
   for (const connection of connections || []) {
-    if (connection.platform !== 'garmin' && connection.platform !== 'strava') continue
-    if (connection.platform === 'strava') {
-      await syncStravaConnection(supabase,userId,connection,timeZone)
-      continue
-    }
+    if (connection.platform !== 'garmin') continue
     const data = await getGarminSyncData(supabase,userId,connection,timeZone)
     await ingestPlatformData({ supabase,userId,provider:connection.platform,platformData:data })
     if (data.coverage?.completeDates.length) {

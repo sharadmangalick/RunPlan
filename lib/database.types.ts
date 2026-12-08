@@ -18,6 +18,7 @@ interface DomainDatabase {
           name: string
           timezone: string
           preferred_platform: 'garmin' | 'strava'
+          strava_retired_at?: string | null
           distance_unit: 'mi' | 'km'
           onboarding_status: 'not_started' | 'platform_connected' | 'goals_set' | 'completed' | 'skipped'
           onboarding_completed_at: string | null

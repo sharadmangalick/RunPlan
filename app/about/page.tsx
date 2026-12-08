@@ -53,7 +53,7 @@ export default function AboutPage() {
                 As runners ourselves, we knew there had to be a better way. Modern running watches already track sleep quality, resting heart rate, HRV, and training load—but most runners weren't using this data to adapt their training week to week.
               </p>
               <p className="text-slate-700 leading-relaxed">
-                So we built RunPlan: an AI-powered running coach that analyzes your actual recovery metrics from Garmin Connect or Strava and delivers a personalized training plan directly to your inbox every week. No app to check. No manual logging. Just intelligent guidance that adapts to your reality.
+                So we built RunPlan: an AI-powered running coach that analyzes your actual recovery metrics from Garmin Connect and delivers a personalized training plan directly to your inbox every week. No app to check. No manual logging. Just intelligent guidance that adapts to your reality.
               </p>
             </section>
 
@@ -66,7 +66,7 @@ export default function AboutPage() {
               <div className="bg-gradient-to-br from-blue-50 to-purple-50 border-2 border-blue-100 rounded-xl p-6 mb-6">
                 <h3 className="text-lg font-semibold text-slate-900 mb-3">Data-Driven Personalization</h3>
                 <p className="text-slate-700 text-sm leading-relaxed mb-3">
-                  We connect directly to your Garmin Connect or Strava account to automatically sync your runs, recovery metrics, and health data. Our AI analyzes:
+                  We connect directly to your Garmin Connect account to automatically sync your runs, recovery metrics, and health data. Our AI analyzes:
                 </p>
                 <ul className="space-y-2 text-slate-700 text-sm">
                   <li className="flex items-start gap-2">
@@ -185,19 +185,7 @@ export default function AboutPage() {
                   </div>
                 </div>
 
-                <div className="flex items-start gap-4 p-4 bg-orange-50 border-2 border-orange-100 rounded-xl">
-                  <div className="w-12 h-12 bg-[#FC4C02] rounded-lg flex items-center justify-center flex-shrink-0">
-                    <svg className="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066l-2.084 4.116zm-3.065-9.057l2.084-4.116 2.084 4.116h5.066L15.387 0l-5.15 8.887h2.085z"/>
-                    </svg>
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-slate-900 mb-1">Strava</h3>
-                    <p className="text-slate-700 text-sm leading-relaxed">
-                      Connect any watch that syncs to Strava (Apple Watch, Coros, Polar, Suunto, Wahoo, and more). We pull your activities, pace data, and weekly mileage through Strava's official OAuth API.
-                    </p>
-                  </div>
-                </div>
+
               </div>
 
               <div className="mt-6 bg-green-50 border-l-4 border-green-500 p-4 rounded-r-lg">

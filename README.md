@@ -1,6 +1,6 @@
 # RunPlan
 
-Your personal running coach, powered by your data. RunPlan connects to Garmin Connect or Strava, analyzes your training and recovery metrics, and delivers personalized weekly training plans straight to your inbox.
+Your personal running coach, powered by your data. RunPlan connects to Garmin Connect, analyzes your training and recovery metrics, and delivers personalized weekly training plans straight to your inbox.
 
 **Live App:** https://fitness-weekly-email.vercel.app
 
@@ -16,7 +16,7 @@ Then it builds a weekly plan that actually fits your life.
 
 ## Features
 
-- **Automatic Sync** - Connect once, and RunPlan pulls your data automatically from Garmin Connect or Strava
+- **Automatic Sync** - Connect once, and RunPlan pulls your data automatically from Garmin Connect
 - **Recovery-Aware Training** - Plans adjust based on your sleep quality, resting heart rate, body battery, and stress levels
 - **Race-Specific Plans** - Training tailored for 5K, 10K, half marathon, or marathon goals
 - **Weekly Email Delivery** - Your personalized plan arrives on the day you choose
@@ -50,7 +50,6 @@ runplan/
 │   │   ├── config/           # User configuration API
 │   │   ├── connect/
 │   │   │   ├── garmin/       # Garmin connection endpoint
-│   │   │   └── strava/       # Strava OAuth endpoints
 │   │   └── cron/
 │   │       └── send-emails/  # Weekly email cron job
 │   ├── dashboard/            # User dashboard
@@ -64,7 +63,6 @@ runplan/
 ├── lib/
 │   ├── platforms/
 │   │   ├── garmin/           # Garmin API client & adapter
-│   │   ├── strava/           # Strava API client & adapter
 │   │   ├── index.ts          # Platform factory
 │   │   └── interface.ts      # Common interface
 │   ├── training/
@@ -87,7 +85,7 @@ runplan/
 The app uses four main tables:
 
 - **user_profiles** - User account information and preferences
-- **platform_connections** - Encrypted OAuth/session tokens for Garmin and Strava
+- **platform_connections** - Encrypted OAuth tokens for Garmin; retired Strava credentials are removed without deleting account or plan history
 - **training_configs** - Running goals, race targets, and email preferences
 - **email_history** - Record of sent training plan emails
 
@@ -99,7 +97,6 @@ All tables have Row Level Security (RLS) enabled.
 
 - Node.js 18+
 - A Supabase project
-- A Strava API application (for Strava integration)
 - A Resend account (for emails)
 
 ### Environment Variables
@@ -114,11 +111,6 @@ SUPABASE_SERVICE_ROLE_KEY=xxx
 
 # Encryption (generate with: openssl rand -base64 32)
 ENCRYPTION_KEY=xxx
-
-# Strava OAuth (from strava.com/settings/api)
-STRAVA_CLIENT_ID=xxx
-STRAVA_CLIENT_SECRET=xxx
-NEXT_PUBLIC_STRAVA_REDIRECT_URI=http://localhost:3000/api/connect/strava/callback
 
 # Resend
 RESEND_API_KEY=xxx
@@ -170,12 +162,6 @@ The `vercel.json` configures a daily cron job at 2 PM UTC:
 }
 ```
 
-### Strava Setup
-
-1. Create an app at https://www.strava.com/settings/api
-2. Set the Authorization Callback Domain to your Vercel domain
-3. Copy Client ID and Secret to environment variables
-
 ### Supabase Setup
 
 1. Update Site URL in Auth settings to your production URL
@@ -207,8 +193,6 @@ Based on this analysis, your weekly plan adjusts:
 |-------|--------|-------------|
 | `/api/config` | GET/POST | Get or update user training config |
 | `/api/connect/garmin` | POST | Connect Garmin account |
-| `/api/connect/strava` | GET | Initiate Strava OAuth |
-| `/api/connect/strava/callback` | GET | Handle Strava OAuth callback |
 | `/api/cron/send-emails` | GET | Send scheduled weekly emails |
 
 ## Contributing
@@ -225,7 +209,6 @@ MIT
 ## Acknowledgments
 
 - [Garmin Connect](https://connect.garmin.com/) for runner data
-- [Strava](https://www.strava.com/) for activity tracking
 - [Supabase](https://supabase.com/) for backend infrastructure
 - [Vercel](https://vercel.com/) for hosting and cron jobs
 - [Resend](https://resend.com/) for email delivery

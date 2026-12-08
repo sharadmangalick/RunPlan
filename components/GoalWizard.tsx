@@ -11,7 +11,6 @@ interface GoalWizardProps {
   calculatedMileage?: number | null      // Pre-calculated from platform data
   mileageConfidence?: 'high' | 'medium' | 'low' | null  // Confidence in calculated mileage
   distanceUnit?: DistanceUnit
-  stravaAutoDetected?: boolean  // Whether unit was auto-detected from Strava
   onClose: () => void
   onSave: () => void
   onPlanGenerate?: () => void  // Optional callback to trigger plan generation after saving
@@ -23,7 +22,7 @@ const RACE_DISTANCES: Record<string, number> = {
   'custom': 0,
 }
 
-export default function GoalWizard({ initialConfig, calculatedMileage, mileageConfidence, distanceUnit: initialDistanceUnit = 'mi', stravaAutoDetected = false, onClose, onSave, onPlanGenerate, embedded = false }: GoalWizardProps) {
+export default function GoalWizard({ initialConfig, calculatedMileage, mileageConfidence, distanceUnit: initialDistanceUnit = 'mi', onClose, onSave, onPlanGenerate, embedded = false }: GoalWizardProps) {
   const [step, setStep] = useState(1)
   const [loading, setLoading] = useState(false)
   const [generatingPlan, setGeneratingPlan] = useState(false)
@@ -454,9 +453,6 @@ export default function GoalWizard({ initialConfig, calculatedMileage, mileageCo
                 Kilometers
               </button>
             </div>
-            {stravaAutoDetected && (
-              <p className="text-xs text-gray-500 mt-1">(Auto-detected from Strava)</p>
-            )}
           </div>
 
           <div>

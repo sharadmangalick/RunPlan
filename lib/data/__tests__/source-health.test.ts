@@ -4,13 +4,13 @@ import { summarizeSourceHealth, type SourceHealth } from '../source-health'
 const now = new Date('2026-12-08T02:00:00Z')
 const source:SourceHealth = { user_id:'runner',provider:'garmin',monitoring_enabled:true,connected_at:'2026-12-01T00:00:00Z',last_delivery_at:'2026-12-08T01:00:00Z',last_ingested_at:'2026-12-08T01:01:00Z',last_activity_at:'2026-11-01T00:00:00Z',latest_daily_date:'2026-12-07',pending:0,overdue:0,quarantined:0 }
 describe('source health',() => {
-  it('uses successful Strava syncs rather than workout dates, including verified empty histories',() => {
+  it('does not monitor retired Strava feeds, including historical successful snapshots',() => {
     const strava = { ...source,provider:'strava',last_delivery_at:null,last_ingested_at:null,last_sync_success_at:'2026-12-08T01:00:00Z',last_activity_at:null }
     expect(summarizeSourceHealth({ sources:[strava],apple:{ overdue:0,quarantined:0 },unmatched_quarantined:0 },now)).toMatchObject({ healthy:true,stale_sources:0,failed_syncs:0 })
-    expect(summarizeSourceHealth({ sources:[{ ...strava,last_sync_success_at:null }],apple:{ overdue:0,quarantined:0 },unmatched_quarantined:0 },now)).toMatchObject({ healthy:false,stale_sources:1 })
+    expect(summarizeSourceHealth({ sources:[{ ...strava,last_sync_success_at:null }],apple:{ overdue:0,quarantined:0 },unmatched_quarantined:0 },now)).toMatchObject({ healthy:true,stale_sources:0 })
   })
-  it('alerts on failed Strava fetches even when the previous successful snapshot is recent',() => {
-    expect(summarizeSourceHealth({ sources:[{ ...source,provider:'strava',last_sync_success_at:'2026-12-08T01:00:00Z',last_sync_error_code:'authorization' }],apple:{ overdue:0,quarantined:0 },unmatched_quarantined:0 },now)).toMatchObject({ healthy:false,failed_syncs:1,stale_sources:0 })
+  it('ignores historical failures from the retired provider',() => {
+    expect(summarizeSourceHealth({ sources:[{ ...source,provider:'strava',last_sync_success_at:'2026-12-08T01:00:00Z',last_sync_error_code:'authorization' }],apple:{ overdue:0,quarantined:0 },unmatched_quarantined:0 },now)).toMatchObject({ healthy:true,failed_syncs:0,stale_sources:0 })
   })
   it('does not page for incomplete onboarding or explicitly disabled weekly reporting',() => {
     expect(summarizeSourceHealth({ sources:[{ ...source,monitoring_enabled:false,last_delivery_at:null }],apple:{ overdue:0,quarantined:0 },unmatched_quarantined:0 },now).healthy).toBe(true)

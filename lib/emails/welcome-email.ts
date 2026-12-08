@@ -54,7 +54,7 @@ export function generateWelcomeEmailHtml(userName: string, dashboardUrl: string)
                   <td style="vertical-align: top;">
                     <h3 style="color: #333; font-size: 16px; margin: 0 0 4px 0;">Connect Your Fitness Platform</h3>
                     <p style="color: #666; font-size: 14px; margin: 0; line-height: 1.5;">
-                      Link your Garmin or Strava account to sync your health and activity data.
+                      Link your Garmin account to sync your health and activity data.
                     </p>
                   </td>
                 </tr>

@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
       .from('platform_connections')
       .select('id, user_id, platform, tokens_encrypted, iv, status')
       .in('user_id', userIds)
-      .eq('status', 'active') as { data: any[] | null; error: any }
+      .eq('status', 'active').eq('platform', 'garmin') as { data: any[] | null; error: any }
 
     if (connError) {
       console.error('Connections query error:', connError)
@@ -171,7 +171,7 @@ export async function POST(request: NextRequest) {
           const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'
           // Determine which platforms are stale (user may have multiple connections)
           const stalePlatforms = connections
-            .map(c => c.platform as 'garmin' | 'strava')
+            .map(c => c.platform as 'garmin')
             .filter((v, i, a) => a.indexOf(v) === i) // dedupe
           const resyncHtml = generateResyncEmailHtml(profile, stalePlatforms, `${appUrl}/dashboard`)
           const resyncSubject = generateResyncEmailSubject()
@@ -268,14 +268,14 @@ export async function POST(request: NextRequest) {
           platformData,
           analysis,
           priorWeekPlan,
-          platform: connection.platform as 'garmin' | 'strava',
+          platform: connection.platform as 'garmin',
           unit: distanceUnit,
         })
 
         // Generate email
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'
         const goalsUrl = `${appUrl}/dashboard`
-        const emailHtml = generateEmailHtml(profile, config, analysis, plan, platformData, goalsUrl, connection.platform as 'garmin' | 'strava', distanceUnit, adaptations.insights, trainingInsights)
+        const emailHtml = generateEmailHtml(profile, config, analysis, plan, platformData, goalsUrl, connection.platform as 'garmin', distanceUnit, adaptations.insights, trainingInsights)
         const emailSubject = generateEmailSubject(config,profile.timezone)
 
         // Send email via Resend

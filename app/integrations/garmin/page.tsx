@@ -302,7 +302,7 @@ export default function GarminIntegrationPage() {
                   Do I need a Garmin watch to use RunPlan?
                 </h3>
                 <p className="text-slate-700 text-sm leading-relaxed">
-                  You need either a Garmin watch or Strava account. If you don't have Garmin, you can connect Strava instead, which supports most other running watches (Apple Watch, Coros, Polar, Suunto, Wahoo).
+                  You need a Garmin device that syncs to Garmin Connect. Other watch platforms are not currently supported by the RunPlan web app.
                 </p>
               </div>
 

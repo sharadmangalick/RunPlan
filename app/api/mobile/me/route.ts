@@ -10,7 +10,7 @@
  *   "email": "string",
  *   "name": "string | null",
  *   "onboarding_complete": boolean,
- *   "connected_sources": ["garmin", "strava", "apple_health"]
+ *   "connected_sources": ["garmin", "apple_health"]
  * }
  */
 
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
       .from('platform_connections')
       .select('platform')
       .eq('user_id', auth.userId)
-      .eq('status', 'active')
+      .eq('status', 'active').eq('platform', 'garmin')
 
     const connectedSources = (connections || []).map((c: any) => c.platform)
 

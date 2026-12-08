@@ -15,7 +15,7 @@ interface TrainingPlanViewProps {
   refreshing?: boolean
   intensityPreference?: IntensityPreference
   onIntensityChange?: (value: IntensityPreference) => void
-  platform?: 'garmin' | 'strava'
+  platform?: 'garmin' | 'apple_health'
   distanceUnit?: DistanceUnit
   insights?: Insight[]
 }
@@ -205,9 +205,7 @@ export default function TrainingPlanView({
                   <HealthMetricCard
                     label="Resting HR"
                     value={`${analysis.resting_hr.current} bpm`}
-                    detail={platform === 'strava'
-                      ? '(estimated from activities)'
-                      : analysis.resting_hr.change
+                    detail={analysis.resting_hr.change
                         ? `${analysis.resting_hr.change > 0 ? '+' : ''}${analysis.resting_hr.change} from baseline`
                         : undefined}
                     status={analysis.resting_hr.status}
@@ -257,22 +255,11 @@ export default function TrainingPlanView({
           )
         }
         // Empty state: no health metrics available
-        if (platform === 'strava') {
-          return (
-            <div className="card p-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Health Snapshot</h3>
-              <div className="bg-blue-50 rounded-xl p-4 text-sm text-blue-800">
-                <p>Strava provides activity data but not daily health metrics like resting heart rate, sleep, or body battery. Your plan adapts based on your training patterns instead.</p>
-                <p className="mt-2 text-blue-600">Connect a Garmin device for full health-based personalization.</p>
-              </div>
-            </div>
-          )
-        }
         return (
           <div className="card p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-3">Health Snapshot</h3>
             <div className="bg-gray-50 rounded-xl p-4 text-sm text-gray-600">
-              Your health data is syncing. Metrics typically appear within 24-48 hours of wearing your device.
+              No current health metrics are available. Wear your device consistently and check that it has synced before refreshing your plan.
             </div>
           </div>
         )

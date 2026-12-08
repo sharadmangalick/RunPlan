@@ -24,9 +24,9 @@ export interface LogContext {
 
 /**
  * Generate a unique flow ID to trace an OAuth attempt end-to-end
- * Format: strava-{timestamp}-{random}
+ * Format: garmin-{timestamp}-{random}
  */
-export function generateFlowId(platform: string = 'strava'): string {
+export function generateFlowId(platform: string = 'garmin'): string {
   const timestamp = Date.now().toString(36)
   const random = Math.random().toString(36).substring(2, 8)
   return `${platform}-${timestamp}-${random}`
@@ -128,7 +128,7 @@ export async function recordOAuthStep(params: {
 /**
  * Helper to create a scoped logger for an OAuth flow
  */
-export function createOAuthLogger(flowId: string, platform: string = 'strava') {
+export function createOAuthLogger(flowId: string, platform: string = 'garmin') {
   return {
     debug: (message: string, context: Omit<LogContext, 'flowId' | 'platform'> = {}) =>
       log('debug', message, { flowId, platform, ...context }),

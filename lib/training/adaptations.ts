@@ -5,7 +5,7 @@
  * genuinely responsive to real health and activity data. Each rule has a clear
  * "if X then Y" structure and produces human-readable insights.
  *
- * Graceful degradation: Strava users (missing body battery, RPE, stress, sleep scores)
+ * Graceful degradation: users with missing body battery, RPE, stress or sleep scores
  * get applicable rules only. Missing rules tracked in rulesSkipped[].
  */
 
@@ -162,8 +162,7 @@ export function computeAdaptations(
   phase: string,
   goalPaceMinPerMile: number | null,
   expectedLongRunMiles: number | null,
-  longRunDay: string = 'saturday',
-  platform: 'garmin' | 'strava' | null = null
+  longRunDay: string = 'saturday'
 ): AdaptationResult {
   const result: AdaptationResult = {
     mileageMultiplier: 1.0,
@@ -585,19 +584,13 @@ export function computeAdaptations(
   if (healthSkipped.length > 0) {
     const ruleWord = healthSkipped.length === 1 ? 'rule' : 'rules'
     let message: string | null = null
-    if (platform === 'strava') {
-      message = `${healthSkipped.length} adaptation ${ruleWord} skipped — Strava doesn't provide sleep or body battery data. Connect a Garmin device for full personalization.`
-    } else {
-      const missing: string[] = []
-      if (!analysis.resting_hr.available) missing.push('resting HR')
-      if (!analysis.body_battery.available) missing.push('body battery')
-      if (!analysis.sleep.available) missing.push('sleep')
-      if (!analysis.vo2max.available) missing.push('VO2 max')
-      // Only show the wear-your-watch notice when we can name what's missing.
-      // Otherwise the message is misleading — the user is wearing their watch.
-      if (missing.length > 0) {
-        message = `${healthSkipped.length} adaptation ${ruleWord} skipped due to incomplete health data (${missing.join(', ')}). Wear your Garmin watch consistently — including overnight — and let it sync for full personalization.`
-      }
+    const missing: string[] = []
+    if (!analysis.resting_hr.available) missing.push('resting HR')
+    if (!analysis.body_battery.available) missing.push('body battery')
+    if (!analysis.sleep.available) missing.push('sleep')
+    if (!analysis.vo2max.available) missing.push('VO2 max')
+    if (missing.length > 0) {
+      message = `${healthSkipped.length} adaptation ${ruleWord} skipped due to incomplete health data (${missing.join(', ')}). Wear your device consistently — including overnight — and let it sync for full personalization.`
     }
     if (message) {
       result.insights.push({

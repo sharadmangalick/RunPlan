@@ -1,5 +1,5 @@
 export class ProviderHttpError extends Error {
-  constructor(public readonly provider:string, public readonly status:number, public readonly retryAfterMilliseconds:number | null, public readonly authorizationReason:string | null = null) {
+  constructor(public readonly provider:string, public readonly status:number, public readonly retryAfterMilliseconds:number | null) {
     super(`${provider} API request failed (${status})${retryAfterMilliseconds == null ? '' : `; retry after ${retryAfterMilliseconds}ms`}`)
   }
 }
@@ -24,12 +24,6 @@ export async function providerFetch(provider:string, url:string, options:Request
     const delay = retryAfter != null && Number.isFinite(retryAfter) ? retryAfter : null
     const failure = new ProviderHttpError(provider,response.status,delay)
     if (attempt === attempts - 1 || ![429,500,502,503,504].includes(response.status) || (delay != null && delay > 5000)) {
-      if (provider === 'Strava' && [401,403].includes(response.status)) {
-        const body = await response.text()
-        const field = body.match(/"field"\s*:\s*"(activity:read_permission|activity:read_all_permission|client_id|client_secret|refresh_token|access_token|scope)"/)?.[1]
-        const code = body.match(/"code"\s*:\s*"(invalid|missing|expired)"/)?.[1]
-        throw new ProviderHttpError(provider,response.status,delay,field && code ? `${field}:${code}` : null)
-      }
       await response.body?.cancel()
       throw failure
     }
