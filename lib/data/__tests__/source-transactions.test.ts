@@ -67,6 +67,12 @@ describe('transactional canonical sources', () => {
         await db.exec('ROLLBACK TO retired_writer')
       }
       await db.exec("DELETE FROM platform_connections WHERE platform = 'strava'")
+      await db.exec(migration('20261208110000_remove_retired_strava_sync.sql'))
+      expect((await db.query("SELECT to_regclass('fitness_provider_syncs') IS NULL AS removed")).rows).toEqual([{ removed:true }])
+      expect((await db.query("SELECT to_regprocedure('begin_strava_sync(uuid,boolean)') IS NULL AS removed")).rows).toEqual([{ removed:true }])
+      expect((await db.query("SELECT has_function_privilege('authenticated','fitness_ingestion_health()','EXECUTE') AS allowed")).rows).toEqual([{ allowed:false }])
+      expect((await db.query("SELECT count(*)::int AS count FROM pg_trigger WHERE tgname = 'fitness_coverage_revision'")).rows).toEqual([{ count:1 }])
+      expect((await db.query<{ health:{ sources:unknown[] } }>('SELECT fitness_ingestion_health() AS health')).rows[0].health.sources).toEqual([])
       expect((await db.query('SELECT id FROM canonical_activities')).rows).toHaveLength(1)
     } finally { await db.exec('ROLLBACK') }
   })

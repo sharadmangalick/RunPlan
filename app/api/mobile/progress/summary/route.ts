@@ -3,6 +3,7 @@ import { authenticateMobileRequest, isAuthError } from '@/lib/mobile/auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { getCanonicalData } from '@/lib/data'
 import { getTrainingContext, MissingTrainingConfigError } from '@/lib/training/context'
+import { MissingFitnessSourceError } from '@/lib/data/source-access'
 import { addCalendarDays, calendarWeekStart, localDate, DEFAULT_TIME_ZONE } from '@/lib/dates'
 
 export async function GET(request: NextRequest) {
@@ -38,6 +39,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ current_week_miles:current.miles,runs_completed:current.runs,planned_runs:plannedRuns,consistency_streak:streak,
       weekly_trend:weeklyTrend.map(({ runs:_runs,...week }) => week) })
   } catch (error) {
+    if (error instanceof MissingFitnessSourceError) return NextResponse.json({ error:error.message,code:'source_required' },{ status:409 })
     console.error('Mobile progress read failed',error)
     return NextResponse.json({ error:'Failed to read canonical progress' },{ status:500 })
   }

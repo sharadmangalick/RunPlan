@@ -17,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { authenticateMobileRequest, isAuthError } from '@/lib/mobile/auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { getTrainingContext } from '@/lib/training/context'
+import { MissingFitnessSourceError } from '@/lib/data/source-access'
 import { addCalendarDays } from '@/lib/dates'
 import { displayDistance, distanceLabel } from '@/lib/platforms/interface'
 
@@ -104,6 +105,7 @@ export async function GET(request: NextRequest) {
       days,
     })
   } catch (error) {
+    if (error instanceof MissingFitnessSourceError) return NextResponse.json({ error:error.message,code:'source_required' },{ status:409 })
     console.error('Mobile /plan/week error:', error)
     return NextResponse.json(
       { error: 'Internal server error' },

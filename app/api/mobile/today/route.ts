@@ -24,6 +24,7 @@ import { authenticateMobileRequest, isAuthError } from '@/lib/mobile/auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import type { DayPlan } from '@/lib/training/planner'
 import { getTrainingContext } from '@/lib/training/context'
+import { MissingFitnessSourceError } from '@/lib/data/source-access'
 import { localClock, localDate } from '@/lib/dates'
 
 function getTodayDateString(): string {
@@ -144,6 +145,7 @@ export async function GET(request: NextRequest) {
       actions: ['mark_complete', 'skip', 'give_feedback'],
     })
   } catch (error) {
+    if (error instanceof MissingFitnessSourceError) return NextResponse.json({ error:error.message,code:'source_required' },{ status:409 })
     console.error('Mobile /today error:', error)
     return NextResponse.json(
       { error: 'Internal server error' },

@@ -6,6 +6,20 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-07T16:
 afterEach(() => { vi.useRealTimers() })
 
 describe('shared versioned weekly plan', () => {
+  it('rejects retired-only accounts before loading or returning historical cached plans',async () => {
+    const fetch = vi.fn(async (input:RequestInfo | URL) => {
+      const url = new URL(String(input)),table = url.pathname.split('/').pop()
+      if (['platform_connections','fitness_source_records'].includes(table || ''))
+        return new Response(null,{ status:200,headers:{ 'content-range':'*/0' } })
+      const data = table === 'fitness_data_state' ? { revision:1 }
+        : table === 'training_configs' ? { user_id:'retired-user' }
+        : { id:'retired-user',strava_retired_at:'2026-12-08T00:00:00Z' }
+      return new Response(JSON.stringify(data),{ status:200 })
+    })
+    const db = createClient('https://example.supabase.co','test',{ global:{ fetch } })
+    await expect(getTrainingContext(db,'retired-user')).rejects.toThrow('Strava integration has been retired')
+    expect(fetch.mock.calls.some(([url]) => /plan_history|canonical_/.test(String(url)))).toBe(false)
+  })
   it('reuses one snapshot and invalidates on configuration, data, calendar day and week changes', async () => {
     let dataRevision = 1
     let baseline = 20
