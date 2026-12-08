@@ -14,7 +14,7 @@ export async function GET() {
     if (user) {
       const context = await getTrainingContext(createAdminClient(),user.id)
       const html = generateEmailHtml(context.profile,context.config,context.analysis,context.plan,context.platformData,
-        undefined,'garmin',context.profile.distance_unit || 'mi',context.insights,undefined,context.dataFreshness)
+        undefined,'garmin',context.profile.distance_unit || 'mi',context.insights,context.dataFreshness)
       return new NextResponse(html,{ headers:{ 'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-RunPlan-Preview':'personal' } })
     }
     const html = generateEmailHtml(sampleUserProfile,sampleTrainingConfig,sampleAnalysisResults,sampleTrainingPlan,samplePlatformData)

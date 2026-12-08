@@ -97,13 +97,14 @@ This ensures future sessions always have accurate context. Small, incremental up
     - Sort dated health readings oldest-first before comparing baseline and current windows; never rely on provider/database ordering
   - `adaptations.ts` — Recovery-based plan adjustments
   - `insights.ts` — Training insights engine: pace/volume trends, consistency streaks, plan compliance, Garmin health insights
-  - `emailer.ts` — Weekly email generation (orchestrator, imports from `email/`)
+  - `emailer.ts` — Weekly email generation (orchestrator, imports from `email/`). Lead with actual Personalized Adjustments directly below the header; omit the section when empty. Coach's Corner and generic coaching-note fallbacks are retired from emails, not the mobile insights engine.
   - `email/health-snapshot.ts` — Health metric snapshot builder
   - `email/week-context.ts` — Date helpers, prior week recap, plan explanation
-  - `email/html-sections.ts` — HTML generators for recap, explanation, and insights sections
+  - `email/html-sections.ts` — HTML generators for recap and explanation
   - `first-week-emailer.ts` — First week onboarding email
   - `__tests__/planner.test.ts` — Unit tests (vitest)
   - `__tests__/insights.test.ts` — Insights engine tests
+  - `__tests__/emailer.test.ts` — Weekly-email section ordering, optional adjustments and retired coaching-section regressions
 - `/lib/encryption.ts` — AES-256 encrypt/decrypt for OAuth tokens
 - `/lib/emails/delivery.ts` — All outbound mail uses typed, frozen deliveries with distributed leases, provider idempotency and atomic receipt/history. Weekly and first-week plans share a pending scope/cooldown; welcome, signup notifications, each nudge and migration notices have independent once-per-user scopes. Resume before provider sync; ambiguous sends older than 23 hours or with changed recipients require operator review, never blind replay.
 - `/lib/emails/provider.ts` — Sole outbound transport: bounded Resend HTTP POST, mandatory idempotency key and verified receipt; no SDK or automatic POST retries.
