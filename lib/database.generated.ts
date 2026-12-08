@@ -806,6 +806,7 @@ export type Database = {
           completed_at: string | null
           connection_generation: string
           connection_id: string
+          error_code: string | null
           expires_at: string
           garmin_user_id: string
           id: string
@@ -821,6 +822,7 @@ export type Database = {
           completed_at?: string | null
           connection_generation: string
           connection_id: string
+          error_code?: string | null
           expires_at?: string
           garmin_user_id: string
           id?: string
@@ -835,6 +837,7 @@ export type Database = {
           completed_at?: string | null
           connection_generation?: string
           connection_id?: string
+          error_code?: string | null
           expires_at?: string
           garmin_user_id?: string
           id?: string
@@ -1382,6 +1385,7 @@ export type Database = {
           completed_at: string | null
           connection_generation: string
           connection_id: string
+          error_code: string | null
           expires_at: string
           garmin_user_id: string
           id: string
@@ -1405,6 +1409,7 @@ export type Database = {
           completed_at: string | null
           connection_generation: string
           connection_id: string
+          error_code: string | null
           expires_at: string
           garmin_user_id: string
           id: string
@@ -1478,6 +1483,7 @@ export type Database = {
           completed_at: string | null
           connection_generation: string
           connection_id: string
+          error_code: string | null
           expires_at: string
           garmin_user_id: string
           id: string
@@ -1571,6 +1577,10 @@ export type Database = {
       ingest_garmin_batch: { Args: { p_items: Json }; Returns: Json }
       ingest_garmin_batch_records: { Args: { p_items: Json }; Returns: Json }
       invoke_fitness_job: { Args: { p_component: string }; Returns: number }
+      note_fitness_sync_error: {
+        Args: { p_code: string; p_job_id: string; p_owner: string }
+        Returns: undefined
+      }
       prepare_fitness_email_send: {
         Args: { p_delivery_id: string; p_owner: string }
         Returns: boolean

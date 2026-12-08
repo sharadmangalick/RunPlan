@@ -13,7 +13,7 @@ export async function requeueUpload(db:SupabaseClient<Database>,kind:string,id:s
 }
 
 export async function getRecoveryOperations(db:SupabaseClient<Database>) {
-  const [health,emails,garmin,workouts,daily,audit,scheduler,transport,sync] = await Promise.all([
+  const [health,emails,garmin,workouts,daily,audit,scheduler,transport,sync,syncJobs] = await Promise.all([
     getSourceHealth(db),
     db.from('email_deliveries').select('id,user_id,message_type,first_attempt_at,last_error').eq('status','pending').order('first_attempt_at').limit(50),
     db.from('garmin_webhook_deliveries').select('id,user_id,webhook_type,created_at,attempts,processing_status,quarantine_reason,error_message')
@@ -23,9 +23,10 @@ export async function getRecoveryOperations(db:SupabaseClient<Database>) {
     db.from('fitness_recovery_audit').select('id,actor_id,action,target_id,reason,status,created_at').order('created_at',{ ascending:false }).limit(30),
     getSchedulerHealth(db),getEmailTransportHealth(db),
     db.from('fitness_dataset_sync').select('user_id,dataset,pull_status,last_attempt_at,last_success_at,pull_error,pull_failures,reconcile_status,reconcile_cursor,last_reconciled_at,reconcile_error,reconcile_failures,next_pull_at,next_reconcile_at').order('last_attempt_at',{ ascending:false,nullsFirst:false }).limit(50),
+    db.from('fitness_sync_jobs').select('id,user_id,status,error_code,started_at,completed_at').order('started_at',{ ascending:false }).limit(20),
   ])
-  for (const result of [emails,garmin,workouts,daily,audit,sync]) if (result.error) throw new Error(`Failed to load recovery operations: ${result.error.message}`)
-  return { checkedAt:new Date().toISOString(),health,scheduler,transport,sync:sync.data || [],emails:emails.data || [],uploads:[
+  for (const result of [emails,garmin,workouts,daily,audit,sync,syncJobs]) if (result.error) throw new Error(`Failed to load recovery operations: ${result.error.message}`)
+  return { checkedAt:new Date().toISOString(),health,scheduler,transport,sync:sync.data || [],syncJobs:syncJobs.data || [],emails:emails.data || [],uploads:[
     ...(garmin.data || []).map(row => ({ id:row.id,user_id:row.user_id,kind:'garmin',received_at:row.created_at,attempts:row.attempts,state:row.quarantine_reason || row.processing_status || 'unknown',error:row.error_message })),
     ...(workouts.data || []).map(row => ({ id:row.id,user_id:row.user_id,kind:'apple_workout',received_at:row.synced_at,attempts:row.canonical_attempts,state:'import_failed',error:row.canonical_error })),
     ...(daily.data || []).map(row => ({ id:row.id,user_id:row.user_id,kind:'apple_daily',received_at:row.synced_at,attempts:row.canonical_attempts,state:'import_failed',error:row.canonical_error })),

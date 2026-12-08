@@ -4,7 +4,7 @@ import type { Database } from '@/lib/database.types'
 import type { GarminOAuthTokens } from '@/lib/platforms/interface'
 import { freshGarminTokens } from '@/lib/platforms/garmin/tokens'
 import { getWebhookHealthData } from '@/lib/platforms/garmin/webhook-data'
-import { GARMIN_DATASETS,getGarminDataset,type GarminDataset } from '@/lib/platforms/garmin/sync'
+import { GARMIN_DATASETS,getGarminDataset,verifyGarminSyncIdentity,type GarminDataset } from '@/lib/platforms/garmin/sync'
 import { ProviderHttpError } from '@/lib/platforms/http'
 import { DEFAULT_TIME_ZONE,addCalendarDays,localDate } from '@/lib/dates'
 import { activityToCandidate,dailyDataToCandidates } from './normalizers'
@@ -14,6 +14,19 @@ import { measuredDailyDates } from './freshness'
 type SyncJob = Database['public']['Tables']['fitness_sync_jobs']['Row']
 const DAY = 86400
 export class FitnessSyncBusyError extends Error {}
+
+function safeFailureCode(error:unknown):string {
+  if (error instanceof ProviderHttpError) return error.status === 401 ? 'provider_unauthorized' : error.status === 403 ? 'provider_forbidden' : error.status === 429 ? 'provider_rate_limited' : 'provider_unavailable'
+  const message = error instanceof Error ? error.message : ''
+  if (/do not match verified sync routing/.test(message)) return 'identity_mismatch'
+  if (/Garmin token refresh failed:/.test(message)) return 'credential_refresh_rejected'
+  if (/authenticate data|decrypt|ENCRYPTION_KEY|initialization vector|auth tag/i.test(message)) return 'credential_unreadable'
+  if (/persist refreshed|save_refreshed_fitness_tokens/.test(message)) return 'credential_persistence_failed'
+  if (/OAuth|credentials|refreshing this connection/.test(message)) return 'credential_unavailable'
+  if (/webhooks|time zone/.test(message)) return 'source_read_failed'
+  if (/checkpoint/.test(message)) return 'checkpoint_failed'
+  return 'sync_failed'
+}
 
 function failure(error:unknown) {
   if (error instanceof ProviderHttpError) return {
@@ -32,6 +45,10 @@ export function uploadWindows(start:number,end:number) {
 async function performSync(db:SupabaseClient<Database>,job:SyncJob,deadline:number) {
   let usable = false,hadErrors = false,fatal = false
   const signal = AbortSignal.timeout(Math.max(1,Math.min(150000,deadline-Date.now()-15000)))
+  const noteError = async (code:string) => {
+    const { error } = await db.rpc('note_fitness_sync_error',{ p_job_id:job.id,p_owner:job.owner,p_code:code }).abortSignal(AbortSignal.timeout(10000))
+    if (error) throw new Error(`Failed to persist sync diagnosis: ${error.message}`)
+  }
   try {
     const [{ data:profile,error:profileError },states,push,authorization] = await Promise.all([
       db.from('user_profiles').select('timezone').eq('id',job.user_id).abortSignal(signal).single(),
@@ -50,7 +67,8 @@ async function performSync(db:SupabaseClient<Database>,job:SyncJob,deadline:numb
     }
     usable = Object.values(pushed).some(Boolean) || states.data.some(state => state.pull_status === 'pulled' && state.last_success_at && Date.parse(state.last_success_at) >= Date.now()-900000)
     const tokens:GarminOAuthTokens | undefined = authorization.tokens,authFailure:unknown = authorization.error
-    if (tokens && tokens.user_id !== job.garmin_user_id) throw new Error('Garmin credentials do not match verified sync routing')
+    if (tokens && tokens.user_id !== job.garmin_user_id) await verifyGarminSyncIdentity(tokens,job.garmin_user_id,signal)
+    if (authFailure) await noteError(safeFailureCode(authFailure))
     const outcomes = await Promise.allSettled(GARMIN_DATASETS.map(async dataset => {
       const state = states.data.find(item => item.dataset === dataset)
       if (!state) throw new Error('Missing durable dataset checkpoint')
@@ -71,6 +89,7 @@ async function performSync(db:SupabaseClient<Database>,job:SyncJob,deadline:numb
             signal.throwIfAborted()
             data = await getGarminDataset(tokens,dataset,window,signal)
           } catch (error) {
+            if (!authFailure) await noteError(safeFailureCode(error))
             const reason = failure(error)
             const { error:recordError } = await db.rpc('fail_fitness_sync_window',{ ...args,p_error:reason.code,p_recent_push:pushed[dataset],p_retry_seconds:reason.retry }).abortSignal(AbortSignal.timeout(10000))
             if (recordError) throw new Error(`Failed to persist dataset failure: ${recordError.message}`)
@@ -84,6 +103,7 @@ async function performSync(db:SupabaseClient<Database>,job:SyncJob,deadline:numb
             if (error) throw new Error(error.message)
             if (phase === 'live') usable = true
           } catch (error) {
+            await noteError('canonical_write_failed')
             console.error('Canonical sync window could not commit',{ dataset,phase,error:error instanceof Error ? error.message : 'Invalid canonical data' })
             const { error:recordError } = await db.rpc('fail_fitness_sync_window',{ ...args,p_error:'ingestion_failed',p_recent_push:pushed[dataset],p_retry_seconds:900 }).abortSignal(AbortSignal.timeout(10000))
             if (recordError) throw new Error(`Failed to record canonical sync failure: ${recordError.message}`)
@@ -96,6 +116,7 @@ async function performSync(db:SupabaseClient<Database>,job:SyncJob,deadline:numb
     if (rejected?.status === 'rejected') throw rejected.reason
   } catch (error) {
     console.error('Shared fitness sync failed',error instanceof Error ? error.message : 'Unknown sync failure')
+    await noteError(safeFailureCode(error))
     fatal = true;hadErrors = true
   }
   const { data:finished,error } = await db.rpc('finish_fitness_sync',{ p_job_id:job.id,p_owner:job.owner,p_usable:usable,p_had_errors:hadErrors,p_fatal:fatal }).abortSignal(AbortSignal.timeout(10000)).single<SyncJob>()

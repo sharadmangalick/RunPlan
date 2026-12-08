@@ -1,13 +1,13 @@
 import { beforeEach,afterEach,describe,expect,it,vi } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/database.types'
-import { getGarminDataset,GARMIN_DATASETS } from '@/lib/platforms/garmin/sync'
+import { getGarminDataset,GARMIN_DATASETS,verifyGarminSyncIdentity } from '@/lib/platforms/garmin/sync'
 import { getWebhookHealthData } from '@/lib/platforms/garmin/webhook-data'
 import { freshGarminTokens } from '@/lib/platforms/garmin/tokens'
 import { ProviderHttpError } from '@/lib/platforms/http'
 import { syncUserFitnessData } from '../sync'
 
-vi.mock('@/lib/platforms/garmin/sync',() => ({ GARMIN_DATASETS:['activities','sleep','daily'],getGarminDataset:vi.fn() }))
+vi.mock('@/lib/platforms/garmin/sync',() => ({ GARMIN_DATASETS:['activities','sleep','daily'],getGarminDataset:vi.fn(),verifyGarminSyncIdentity:vi.fn() }))
 vi.mock('@/lib/platforms/garmin/tokens',() => ({ freshGarminTokens:vi.fn() }))
 vi.mock('@/lib/platforms/garmin/webhook-data',() => ({ getWebhookHealthData:vi.fn() }))
 const empty = { activities:[],sleep:[],heartRate:[],dailySummaries:[],vo2max:[] }
@@ -29,7 +29,7 @@ function harness(mode = 'foreground',writeFailure = false,existing = false) {
     else if (name === 'user_profiles') response = { timezone:'UTC' }
     else if (name === 'fitness_dataset_sync') response = GARMIN_DATASETS.map(dataset => ({ dataset,pull_status:'unknown',pull_failures:0,live_cursor:null,last_success_at:null,next_pull_at:'2000-01-01T00:00:00Z',reconcile_failures:0,reconcile_cursor:null,next_reconcile_at:'2000-01-01T00:00:00Z' }))
     else if (name.startsWith('apple_health_')) return new Response(null,{ status:200,headers:{ 'content-range':'*/0' } })
-    else if (!['commit_fitness_sync_window','fail_fitness_sync_window'].includes(name)) throw new Error(`Unexpected sync request: ${name}`)
+    else if (!['commit_fitness_sync_window','fail_fitness_sync_window','note_fitness_sync_error'].includes(name)) throw new Error(`Unexpected sync request: ${name}`)
     calls.push({ name,body })
     return new Response(response === undefined ? null : JSON.stringify(response),{ status:response === undefined ? 204 : 200 })
   })
@@ -40,6 +40,7 @@ beforeEach(() => {
   vi.mocked(freshGarminTokens).mockResolvedValue(tokens)
   vi.mocked(getWebhookHealthData).mockResolvedValue(empty)
   vi.mocked(getGarminDataset).mockResolvedValue(empty)
+  vi.mocked(verifyGarminSyncIdentity).mockResolvedValue(undefined)
 })
 afterEach(() => vi.useRealTimers())
 describe('durable per-user fitness sync',() => {
@@ -76,8 +77,15 @@ describe('durable per-user fitness sync',() => {
   })
   it('refuses credentials for a different Garmin identity before reading any provider dataset',async () => {
     vi.mocked(freshGarminTokens).mockResolvedValue({ ...tokens,user_id:'different-garmin-user' })
+    vi.mocked(verifyGarminSyncIdentity).mockRejectedValue(new Error('Garmin credentials do not match verified sync routing'))
     await expect(syncUserFitnessData(harness().db,'user')).rejects.toThrow('could not verify current data')
     expect(getGarminDataset).not.toHaveBeenCalled()
+  })
+  it('verifies stale OAuth identity metadata against Garmin Wellness instead of guessing or rewriting routing',async () => {
+    vi.mocked(freshGarminTokens).mockResolvedValue({ ...tokens,user_id:'oauth-subject' })
+    await syncUserFitnessData(harness().db,'user')
+    expect(verifyGarminSyncIdentity).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ user_id:'oauth-subject' }),'verified-id',expect.any(AbortSignal))
+    expect(getGarminDataset).toHaveBeenCalledTimes(21)
   })
   it('propagates canonical write failure even when push fallback is fresh, after sibling commits finish',async () => {
     vi.mocked(getWebhookHealthData).mockResolvedValue({ ...empty,dailySummaries:[{ date:'2026-12-07',steps:8000 }] })

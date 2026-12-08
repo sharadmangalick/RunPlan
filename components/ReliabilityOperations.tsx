@@ -59,6 +59,7 @@ export default function ReliabilityOperations() {
         <p>Waiting: {source.pending}; overdue: {source.overdue}; quarantined: {source.quarantined}</p>
       </div>)}
       <h3 className="font-semibold">Garmin pull checkpoints (latest 50 data types)</h3>
+      {(data.syncJobs || []).map(job => <p key={job.id} className="text-xs break-words">{job.started_at} / {job.user_id}: {job.status}; diagnosis: {job.error_code || 'No failure recorded'}</p>)}
       {(data.sync || []).map(row => <div key={`${row.user_id}:${row.dataset}`} className="border rounded-lg p-3 text-sm break-words">
         <p>{row.user_id} / {row.dataset}: {row.pull_status}; last success: {row.last_success_at || 'Not recorded'}</p>
         <p>Pull failures: {row.pull_failures}; reason: {row.pull_error || 'None'}; retry after: {row.next_pull_at}</p>

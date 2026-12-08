@@ -1,11 +1,18 @@
 import { afterEach,describe,expect,it,vi } from 'vitest'
-import { getGarminDataset } from '../sync'
+import { getGarminDataset,verifyGarminSyncIdentity } from '../sync'
 import type { GarminOAuthTokens } from '../../interface'
 
 const tokens:GarminOAuthTokens = { access_token:'access',refresh_token:'refresh',expires_at:2208988800,user_id:'routing-id',token_type:'Bearer' }
 const window = { start:1796630400,end:1796716800 }
 afterEach(() => vi.unstubAllGlobals())
 describe('isolated Garmin datasets',() => {
+  it('requires an exact Wellness identity response before accepting mismatched OAuth metadata',async () => {
+    const fetch = vi.fn(async (_url:RequestInfo | URL) => new Response('{"userId":"routing-id"}'))
+    vi.stubGlobal('fetch',fetch)
+    await verifyGarminSyncIdentity({ ...tokens,user_id:'oauth-subject' },'routing-id',new AbortController().signal)
+    expect(String(fetch.mock.calls[0][0])).toContain('/user/id')
+    await expect(verifyGarminSyncIdentity(tokens,'another-wellness-user',new AbortController().signal)).rejects.toThrow('do not match verified sync routing')
+  })
   it('keeps non-running workouts and requests only the selected dataset and explicit window',async () => {
     const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify([{ activityId:123,activityType:'CYCLING',startTimeInSeconds:1796630400,durationInSeconds:3600,distanceInMeters:20000 }])))
     vi.stubGlobal('fetch',fetch)
