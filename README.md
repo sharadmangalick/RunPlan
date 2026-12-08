@@ -32,7 +32,7 @@ The intended outcome is simple: less time interpreting charts and more confidenc
 | **Email-first delivery** | Bring the plan into an existing routine rather than require another daily app habit. |
 | **Goals grounded in recent training** | Start with the runner's actual activity, not just the distance they hope to race. |
 | **Recovery-aware adjustments** | Consider available sleep, resting heart rate, and other recovery signals when adjusting training. Missing measurements are identified rather than treated as normal readings. |
-| **Personalization before generic advice** | Put specific adjustments first and remove Coach's Corner so the email focuses on what matters this week. |
+| **Personalization before generic advice** | Lead with changes specific to the runner and leave out generic advice so the email focuses on what matters this week. |
 | **Visible data freshness** | Show measurement dates and important limitations, with detailed sync information available on the dashboard. A connected account alone is not proof of current data. |
 | **Reliability before expansion** | Prioritize trustworthy plans and predictable delivery over adding more integrations or features. |
 
