@@ -139,7 +139,7 @@ export async function exchangeCodeForTokens(
   // claim in the access-token JWT lives in a different namespace from the
   // webhook userId. The canonical way to bridge them is calling
   // /wellness-api/rest/user/id with the access token.
-  const garminUserId = data.user_id || await fetchGarminApiUserId(data.access_token, flowId)
+  const garminUserId = await fetchGarminApiUserId(data.access_token, flowId)
 
   return {
     access_token: data.access_token,
@@ -240,7 +240,7 @@ export async function refreshAccessToken(
   // Refresh doesn't change the Wellness API user id — caller should
   // preserve whatever's already stored on the connection. We avoid
   // re-fetching /user/id here to keep the email cron's hot path fast.
-  const garminUserId = data.user_id || ''
+  const garminUserId = ''
 
   return {
     access_token: data.access_token,
@@ -260,6 +260,12 @@ export class GarminOAuthClient {
 
   constructor(accessToken: string) {
     this.accessToken = accessToken
+  }
+
+  async getUserId(signal:AbortSignal):Promise<string> {
+    const data = await this.request<{ userId:unknown }>('/user/id',{ signal })
+    if (typeof data.userId !== 'string' || !data.userId) throw new Error('Invalid Garmin Wellness identity response')
+    return data.userId
   }
 
   /**

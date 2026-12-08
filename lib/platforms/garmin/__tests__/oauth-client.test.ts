@@ -21,9 +21,10 @@ describe('Garmin pull response handling', () => {
   it('preserves the refresh token when Garmin does not rotate it', async () => {
     vi.stubEnv('GARMIN_CLIENT_ID', 'test-client')
     vi.stubEnv('GARMIN_CLIENT_SECRET', 'test-secret')
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ access_token: 'new-access', expires_in: 3600 }))))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ access_token: 'new-access', expires_in: 3600,user_id:'oauth-subject-not-wellness-identity' }))))
     const tokens = await refreshAccessToken('original-refresh')
     expect(tokens.refresh_token).toBe('original-refresh')
+    expect(tokens.user_id).toBe('')
     expect(new GarminAdapter().isTokenValid(tokens)).toBe(true)
     expect(new GarminAdapter().isTokenValid({ ...tokens, expires_at: Math.floor(Date.now() / 1000) + 60 })).toBe(false)
   })

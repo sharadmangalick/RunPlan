@@ -22,7 +22,7 @@ beforeAll(async () => {
     CREATE TABLE public.generated_plans(user_id uuid PRIMARY KEY, plan_json jsonb);
     CREATE TABLE public.plan_history(user_id uuid, week_start_date date);
     CREATE TABLE public.training_configs(user_id uuid);
-    CREATE TABLE public.platform_connections(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,platform text DEFAULT 'garmin',garmin_user_id text,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),status text DEFAULT 'active' CONSTRAINT platform_connections_status_check CHECK (status IN ('active','expired','error')));
+    CREATE TABLE public.platform_connections(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,platform text DEFAULT 'garmin',garmin_user_id text,expires_at timestamptz,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),status text DEFAULT 'active' CONSTRAINT platform_connections_status_check CHECK (status IN ('active','expired','error')));
     CREATE TABLE public.garmin_webhook_deliveries(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,garmin_user_id text,webhook_type text,payload jsonb,created_at timestamptz DEFAULT now(),processed_at timestamptz,error_message text,processed boolean DEFAULT false);
   `)
   await db.exec(migration('20260723100000_canonical_data_tables.sql'))
@@ -39,6 +39,7 @@ beforeAll(async () => {
   await db.exec(migration('20261208090000_strava_sync_health.sql'))
   await db.exec(migration('20261208180000_durable_dataset_sync.sql'))
   await db.exec(migration('20261208200000_dataset_sync_health.sql'))
+  await db.exec(migration('20261208210000_sync_failure_diagnostics.sql'))
 }, 30000)
 beforeEach(async () => {
   await db.exec('DELETE FROM public.garmin_webhook_deliveries; DELETE FROM auth.users; DELETE FROM public.fitness_data_state; DELETE FROM public.generated_plans;')
@@ -139,6 +140,14 @@ describe('transactional canonical sources', () => {
     expect((await db.query('SELECT fitness_dataset_sync_health() AS value')).rows).toEqual([{ value:{ failed_syncs:1,paused_datasets:0 } }])
     await db.exec('UPDATE platform_connections SET sync_generation = gen_random_uuid()')
     expect((await db.query('SELECT fitness_dataset_sync_health() AS value')).rows).toEqual([{ value:{ failed_syncs:0,paused_datasets:0 } }])
+  })
+  it('keeps long-expired credentials outside automatic repair and persists only classified, owner-fenced error codes',async () => {
+    const job = await claimSync()
+    await db.query("SELECT note_fitness_sync_error($1,$2,'identity_mismatch')",[job.id,job.owner])
+    expect((await db.query('SELECT error_code FROM fitness_sync_jobs')).rows).toEqual([{ error_code:'identity_mismatch' }])
+    await expect(db.query("SELECT note_fitness_sync_error($1,$2,'private provider payload')",[job.id,job.owner])).rejects.toThrow('Invalid safe sync error code')
+    await db.exec("UPDATE fitness_sync_jobs SET started_at = now()-interval '1 hour',status = 'failed'; UPDATE platform_connections SET expires_at = now()-interval '90 days',updated_at = now()-interval '90 days'; INSERT INTO garmin_webhook_deliveries(garmin_user_id,webhook_type,payload) VALUES ('sync-garmin','sleep','{}')")
+    expect((await db.query('SELECT * FROM fitness_reconciliation_due(2)')).rows).toEqual([])
   })
   it('retires Strava without deleting accounts, goals or historical measurements and fences old writers',async () => {
     await db.exec('BEGIN')
