@@ -133,6 +133,7 @@ This ensures future sessions always have accurate context. Small, incremental up
   - `feedback/` — Post-workout feedback
 - `/lib/mobile/auth.ts` — Bearer token auth helper for mobile endpoints
 - `/app/dashboard/page.tsx` — Dynamic server wrapper; `DashboardClient.tsx` is the dashboard client component (query-string hooks cannot be statically prerendered)
+- `/app/forgot-password/` and `/app/reset-password/` — Native Supabase Auth recovery emails (not training-email deliveries). Browser PKCE requests redirect through `/auth/callback?next=/reset-password`; the callback exchanges the one-time code and only allows that exact recovery destination, without welcome mail. Reset requires a server-verified session, matching passwords and the Auth provider's password policy. Open the link in the requesting browser; invalid/expired links lead to a new-link prompt. Allow this callback URL in Supabase Auth redirect configuration.
 - `/app/page.tsx` — Landing page
 - `/components/DataFreshnessCard.tsx` — User-visible measurement dates, receipt/processing timestamps and confirmed-day coverage; a recent plan-generation time alone is not proof of fresh data.
 - `/components/ReliabilityOperations.tsx` and `/app/api/admin/reliability/` — Verified-admin-only operational views and audited, same-origin recovery controls; raw payloads and credentials never leave service storage.

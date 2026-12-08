@@ -4,6 +4,8 @@ This file tracks ideas and features discussed but not yet implemented. Items are
 
 Last Updated: 2026-12-08
 
+Password recovery: implemented sign-in recovery link, native Supabase reset email, verified PKCE callback, and password-update form. Auth email delivery/rate limits use the project's Supabase Auth mail configuration, independently of training-email preferences.
+
 ---
 
 ## 🔴 High Priority

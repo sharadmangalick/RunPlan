@@ -146,4 +146,28 @@ describe('shared delivery endpoints',() => {
     await tasks[0]()
     expect(mocks.welcome).toHaveBeenCalledWith(expect.anything(),{ id:'trusted-user',email:profile.email,name:profile.name })
   })
+  it('exchanges recovery codes before redirecting to password reset, without welcome mail',async () => {
+    const exchange = vi.fn().mockResolvedValue({ data:{ user:{ id:'trusted-user' } },error:null })
+    mocks.session.mockResolvedValue({ auth:{ exchangeCodeForSession:exchange } })
+    const response = await callback(req('/auth/callback?code=recovery-code&next=/reset-password'))
+    expect(exchange).toHaveBeenCalledWith('recovery-code')
+    expect(response.headers.get('location')).toBe('https://example.com/reset-password')
+    expect(mocks.after).not.toHaveBeenCalled()
+    expect(mocks.welcome).not.toHaveBeenCalled()
+  })
+  it.each(['/auth/callback?next=/reset-password','/auth/callback?error=access_denied&next=/reset-password'])('handles missing or provider-rejected recovery links without an exchange: %s',async path => {
+    const response = await callback(req(path))
+    expect(response.headers.get('location')).toBe('https://example.com/forgot-password?error=invalid_link')
+    expect(mocks.session).not.toHaveBeenCalled()
+  })
+  it('handles expired recovery codes and does not redirect an existing session into password reset',async () => {
+    mocks.session.mockResolvedValue({ auth:{ exchangeCodeForSession:async () => ({ data:{ user:null },error:{ message:'Expired code' } }) } })
+    const response = await callback(req('/auth/callback?code=expired&next=/reset-password'))
+    expect(response.headers.get('location')).toBe('https://example.com/forgot-password?error=invalid_link')
+  })
+  it('ignores arbitrary callback redirect destinations',async () => {
+    mocks.session.mockResolvedValue({ auth:{ exchangeCodeForSession:async () => ({ data:{ user:{ id:'user',created_at:'2020-01-01' } },error:null }) } })
+    const response = await callback(req('/auth/callback?code=verified&next=https://other.example'))
+    expect(response.headers.get('location')).toBe('https://example.com/dashboard')
+  })
 })
