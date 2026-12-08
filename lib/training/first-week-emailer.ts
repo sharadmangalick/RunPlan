@@ -11,15 +11,15 @@ import type { TrainingConfig, UserProfile } from '../database.types'
 import type { AllPlatformData, DistanceUnit } from '../platforms/interface'
 import { displayDistance, distanceLabel } from '../platforms/interface'
 import { RACE_NAMES } from './constants'
+import { localClock, localDate, DEFAULT_TIME_ZONE } from '@/lib/dates'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 /**
  * Get remaining days of the week (including today)
  */
-function getRemainingDays(): string[] {
-  const today = new Date()
-  const dayOfWeek = today.getDay() // 0 = Sunday, 6 = Saturday
+function getRemainingDays(timeZone: string): string[] {
+  const dayOfWeek = DAY_NAMES.findIndex(day => day.toLowerCase() === localClock(new Date(),timeZone).day)
 
   // Reorder to start from Monday
   const weekDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -31,17 +31,16 @@ function getRemainingDays(): string[] {
 /**
  * Filter daily plan to only include remaining days
  */
-function filterToRemainingDays(dailyPlan: DayPlan[]): DayPlan[] {
-  const remainingDayNames = getRemainingDays()
+function filterToRemainingDays(dailyPlan: DayPlan[], timeZone: string): DayPlan[] {
+  const remainingDayNames = getRemainingDays(timeZone)
   return dailyPlan.filter(day => remainingDayNames.includes(day.day))
 }
 
 /**
  * Get today's name and remaining count
  */
-function getTodayInfo(): { dayName: string; daysRemaining: number } {
-  const today = new Date()
-  const dayOfWeek = today.getDay()
+function getTodayInfo(timeZone: string): { dayName: string; daysRemaining: number } {
+  const dayOfWeek = DAY_NAMES.findIndex(day => day.toLowerCase() === localClock(new Date(),timeZone).day)
   const dayName = DAY_NAMES[dayOfWeek]
   const daysRemaining = dayOfWeek === 0 ? 1 : 7 - dayOfWeek + 1 // Days including today until end of week
   return { dayName, daysRemaining }
@@ -50,9 +49,9 @@ function getTodayInfo(): { dayName: string; daysRemaining: number } {
 /**
  * Calculate weeks until race
  */
-function calculateWeeksUntilRace(goalDate: string | null): number | null {
+function calculateWeeksUntilRace(goalDate: string | null,timeZone: string): number | null {
   if (!goalDate) return null
-  const today = new Date()
+  const today = new Date(`${localDate(new Date(),timeZone)}T00:00:00Z`)
   const race = new Date(goalDate)
   const diffTime = race.getTime() - today.getTime()
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
@@ -76,12 +75,13 @@ export function generateFirstWeekEmailHtml(
   platform?: 'garmin' | 'strava',
   distanceUnit: DistanceUnit = 'mi'
 ): string {
-  const { dayName, daysRemaining } = getTodayInfo()
-  const weeksToRace = calculateWeeksUntilRace(config.goal_date)
+  const timeZone = user.timezone || DEFAULT_TIME_ZONE
+  const { dayName, daysRemaining } = getTodayInfo(timeZone)
+  const weeksToRace = calculateWeeksUntilRace(config.goal_date,timeZone)
   const raceName = getRaceName(config.goal_type, config.goal_target)
 
   // Filter to remaining days only
-  const remainingPlan = filterToRemainingDays(plan.daily_plan)
+  const remainingPlan = filterToRemainingDays(plan.daily_plan,timeZone)
   const remainingMiles = remainingPlan.reduce((sum, day) => sum + (day.distance_miles || 0), 0)
 
   // Generate daily plan HTML

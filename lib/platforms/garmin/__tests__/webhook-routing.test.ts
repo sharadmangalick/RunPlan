@@ -30,10 +30,9 @@ describe('findConnectionByGarminUserId', () => {
     expect(conn).toBeNull()
   })
 
-  it('returns null on lookup error (does not throw)', async () => {
+  it('surfaces lookup failures so the provider can retry instead of losing attribution', async () => {
     const supabase = makeSupabase('error')
-    const conn = await findConnectionByGarminUserId(supabase, 'g-user-1')
-    expect(conn).toBeNull()
+    await expect(findConnectionByGarminUserId(supabase, 'g-user-1')).rejects.toThrow('pg down')
   })
 
   it('returns null when the Garmin user id is missing/empty', async () => {

@@ -29,12 +29,13 @@ export function calculateRunCountVariation(
   baselineRuns: number,
   phase: string,
   weeksToRace: number | null,
-  recoveryAdjustment: number
+  recoveryAdjustment: number,
+  weekStart?: string,
 ): RunCountVariation {
   // Determine week index: weeksToRace for race goals, weeks-since-epoch for non-race
   const weekIndex = weeksToRace !== null
     ? weeksToRace
-    : Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000))
+    : Math.floor((weekStart ? new Date(`${weekStart}T00:00:00Z`).getTime() : Date.now()) / (7 * 24 * 60 * 60 * 1000))
 
   let delta = 0
 

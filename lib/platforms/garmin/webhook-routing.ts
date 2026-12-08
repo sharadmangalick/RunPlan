@@ -40,7 +40,7 @@ export async function findConnectionByGarminUserId(
 
   if (error) {
     log('error', 'Garmin connection lookup failed', { garminUserId, error: error.message })
-    return null
+    throw new Error(`Garmin connection lookup failed: ${error.message}`)
   }
 
   return data ?? null

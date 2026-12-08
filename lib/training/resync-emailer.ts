@@ -6,23 +6,33 @@
  */
 
 import type { UserProfile } from '../database.types'
-import type { Activity } from '../platforms/interface'
+import type { Activity, AllPlatformData } from '../platforms/interface'
 
 const STALE_DATA_THRESHOLD_DAYS = 14
 
 /**
  * Check if platform data is stale (no activities in the last N days)
  */
-export function isDataStale(activities: Activity[]): boolean {
-  if (activities.length === 0) return true
+export function isDataStale(data: AllPlatformData | Activity[]): boolean {
+  const activities = Array.isArray(data) ? data : data.activities
 
   const now = Date.now()
   const thresholdMs = STALE_DATA_THRESHOLD_DAYS * 24 * 60 * 60 * 1000
 
-  const mostRecentActivity = activities.reduce((latest, activity) => {
+  let mostRecentActivity = activities.reduce((latest, activity) => {
     const activityTime = new Date(activity.date).getTime()
     return activityTime > latest ? activityTime : latest
   }, 0)
+  if (!Array.isArray(data)) {
+    for (const reading of [...data.sleep, ...data.heartRate, ...data.dailySummaries, ...(data.vo2max || [])]) {
+      const date = new Date(reading.date).getTime()
+      if (date <= now && date > mostRecentActivity) mostRecentActivity = date
+    }
+    for (const date of data.coverage?.completeDates || []) {
+      const time = new Date(date).getTime()
+      if (time <= now && time > mostRecentActivity) mostRecentActivity = time
+    }
+  }
 
   if (mostRecentActivity === 0) return true
 

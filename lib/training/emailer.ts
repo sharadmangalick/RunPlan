@@ -31,14 +31,14 @@ export function generateEmailHtml(
   insights?: Insight[],
   trainingInsights?: TrainingInsight[]
 ): string {
-  const week = getWeekDates()
-  const weeksToRace = calculateWeeksUntilRace(config.goal_date)
+  const week = getWeekDates(user.timezone)
+  const weeksToRace = calculateWeeksUntilRace(config.goal_date,user.timezone)
   const raceName = getRaceName(config.goal_type, config.goal_target)
   const healthSnapshot = buildHealthSnapshot(analysis, platform)
   const recoveryStatus = determineRecoveryStatus(analysis)
 
   // Build prior week recap and plan explanation
-  const priorWeekRecap = buildPriorWeekRecap(platformData)
+  const priorWeekRecap = buildPriorWeekRecap(platformData,new Date(),user.timezone)
   const planExplanation = buildPlanExplanation(config, analysis, plan)
 
   const weekHeader = weeksToRace !== null
@@ -328,9 +328,9 @@ export function generateEmailHtml(
 /**
  * Generate email subject line
  */
-export function generateEmailSubject(config: TrainingConfig): string {
-  const week = getWeekDates()
-  const weeksToRace = calculateWeeksUntilRace(config.goal_date)
+export function generateEmailSubject(config: TrainingConfig,timeZone?: string): string {
+  const week = getWeekDates(timeZone)
+  const weeksToRace = calculateWeeksUntilRace(config.goal_date,timeZone)
   const raceName = getRaceName(config.goal_type, config.goal_target)
 
   if (weeksToRace !== null) {

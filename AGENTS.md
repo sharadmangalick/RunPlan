@@ -54,7 +54,10 @@ This ensures future sessions always have accurate context. Small, incremental up
 ### Key Directories
 - `/lib/data/` — Unified data layer (multi-provider deduplication + canonical store)
   - `deduplication.ts` — Fuzzy matching engine (time window + distance + type), field-level merge with provider priority
-  - `ingestion.ts` — Unified pipeline: normalize → deduplicate → upsert to canonical tables
+  - `ingestion.ts` — Validates normalized candidates and calls the service-only `upsert_fitness_source` RPC; source identity, matching, corrections, per-field provider selection and cache invalidation commit atomically under a per-user database lock
+  - `process-pending.ts` — Durable Garmin/Apple upload worker with explicit processing outcomes, retries/backoff, attribution retry and a fresh-data/backlog quota; never acknowledge canonical processing before successful writes
+  - `sync.ts` — Shared persisted Garmin/Strava sync for web, email and onboarding; rejects unresolved recent Apple uploads
+  - `coverage.ts` — Marks only fully fetched calendar days as known activity coverage; an empty activity list alone never establishes inactivity
   - `canonical-store.ts` — Read layer: `getCanonicalData()` returns `AllPlatformData` from deduplicated DB
   - `normalizers.ts` — Convert provider-specific formats to canonical candidates; round integer-backed measurements (including fractional Garmin cadence and converted durations) before persistence
   - `fetch.ts` — Write-through helper; ingestion failures must propagate so weekly emails cannot silently use incomplete cached data
@@ -64,9 +67,11 @@ This ensures future sessions always have accurate context. Small, incremental up
   - `garmin/` — Garmin Connect OAuth + Health/Activity API, `webhook-data.ts` reads pushed health data from `garmin_webhook_deliveries`, `webhook-routing.ts` resolves an incoming webhook's Garmin user id to a `platform_connections` row (used by every handler under `/app/api/webhooks/garmin/`)
     - `sync.ts` — Weekly sync: read paginated webhooks independently of OAuth, persist rotated tokens before pulling seven days of consumed data, and allow push-only recovery only with readings from the last 48 hours
   - `strava/` — Strava OAuth + API
+    - `sync.ts` — Persist rotated tokens before one paginated activity fetch; derive summaries from that snapshot and preserve Strava's actual UTC `start_date`
   - `apple-health/` — Apple Health adapter (reads from DB; data pushed from iOS app via mobile API)
   - `interface.ts` — Common interface, `displayDistance()`, `distanceLabel()`
 - `/lib/training/` — Core training logic
+  - `context.ts` — Shared canonical analysis/adaptations/weekly-plan snapshot for dashboard, email and mobile; cache key includes data revision, complete config, units, time zone, local day, plan week and algorithm version
   - `constants.ts` — Shared constants: `RACE_DISTANCES`, `PHASE_MULTIPLIERS`, `INTENSITY_MULTIPLIERS`, `LONG_RUN_PCT`, `RACE_NAMES`
   - `planner.ts` — Orchestrator: `generateTrainingPlan()`, `generateDailyPlan()`, phase logic, mileage calc
   - `run-variation.ts` — Dynamic run count variation (`calculateRunCountVariation()`, cycles, guardrails)
@@ -89,6 +94,8 @@ This ensures future sessions always have accurate context. Small, incremental up
   - `__tests__/planner.test.ts` — Unit tests (vitest)
   - `__tests__/insights.test.ts` — Insights engine tests
 - `/lib/encryption.ts` — AES-256 encrypt/decrypt for OAuth tokens
+- `/lib/dates.ts` — Explicit IANA-zone local dates and Monday-based calendar helpers; Sunday previews next week while today's workout uses the current week
+- `/lib/database.generated.ts` — Supabase-generated schema (`supabase gen types typescript --linked`); `database.types.ts` preserves application enum types on top of generated tables/relationships
 - `/components/` — React components (most are `'use client'`)
 - `/app/api/` — API routes (Next.js App Router)
 - `/app/api/mobile/` — Mobile API endpoints (Bearer token auth via `lib/mobile/auth.ts`)
@@ -116,6 +123,10 @@ This ensures future sessions always have accurate context. Small, incremental up
 - Server: `/lib/supabase-server.ts` | Client: `/lib/supabase-browser.ts` | API: `/lib/supabase.ts`
 - Table naming: snake_case, UUIDs for PKs, `created_at`/`updated_at` timestamps
 - Key tables: `user_profiles`, `platform_connections`, `training_configs`, `plan_history`, `apple_health_workouts`, `apple_health_daily_metrics`, `workout_feedback`, `canonical_activities`, `canonical_daily_metrics`
+- Canonical source tables: `fitness_source_records` uniquely keys `(user_id, provider, kind, source_id)` and records field observation times; `fitness_data_state` versions cache inputs; `fitness_sync_coverage` records fully observed activity dates. Historical merged values are explicitly `legacy`, not invented provider provenance.
+- `plan_history` is the authoritative per-user/week snapshot with `input_version`; `generated_plans` is a compatibility cache. Canonical/config/connection changes invalidate it via revision triggers.
+- Apple raw tables are a durable outbox: corrections requeue automatically, `canonical_processed` becomes true only after ingestion, and failed uploads retain `canonical_error`/attempts/backoff. Garmin uses `processing_status` to distinguish processed, failed, pending and intentionally ignored epochs.
+- Health zeros are measurements, absent values stay absent. Recovery inputs require recent measured data; estimated RHR is labeled and excluded from recovery adjustments. Body Battery is a daily-high average, not a measured waking average.
 - **New tables (from Oct 30, 2026) require explicit GRANTs** — Supabase no longer auto-exposes `public` schema tables to the Data API. Every new-table migration must include `GRANT SELECT, INSERT, UPDATE, DELETE ON public.<table> TO authenticated, service_role;` (and `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;` if using sequences) in addition to the usual RLS policies, or supabase-js / PostgREST won't see the table.
 
 ### Styling
@@ -171,5 +182,7 @@ This ensures future sessions always have accurate context. Small, incremental up
 4. For DB changes: verify RLS policies work
 
 Integration points: Garmin OAuth, Strava OAuth, email delivery, webhook processing.
+
+The transactional source regression suite runs the actual SQL migrations against embedded Postgres (PGlite), including replay/corrections, provider order, out-of-order field observations, rollback, raw outbox requeueing and RLS. Both scheduled email eligibility and durable upload processing run every 15 minutes; email eligibility checks each user's local day/time.
 
 Email recap ranges follow calendar weeks, but include only activities available by send time. Show the UTC data cutoff explicitly; a Sunday-morning email cannot include later Sunday uploads. Email retry lookups use `email_history.sent_at` (there is no `created_at` column).

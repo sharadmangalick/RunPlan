@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { getWebhookHealthData, mergeWithWebhookData } from '../webhook-data'
 import type { AllPlatformData } from '../../interface'
+import { dailyDataToCandidates } from '@/lib/data/normalizers'
 
 // ── In-memory Supabase client stub ──────────────────────────────────────────
 function makeStubSupabase(rows: Array<{ webhook_type: string; payload: unknown; created_at: string }>) {
@@ -20,6 +21,17 @@ function makeStubSupabase(rows: Array<{ webhook_type: string; payload: unknown; 
 }
 
 describe('getWebhookHealthData — sleep', () => {
+  it.each([82, { value: 82 }, { value: 0 }])('normalizes numeric and object-form sleep scores without rejecting a daily import: %j', async overallSleepScore => {
+    const supabase = makeStubSupabase([{
+      webhook_type: 'sleep', created_at: '2026-04-27T08:00:00Z',
+      payload: { calendarDate: '2026-04-27', durationInSeconds: 25200, overallSleepScore },
+    }])
+    const out = await getWebhookHealthData(supabase, 'app-user-1', 30)
+    const [day] = dailyDataToCandidates('garmin', out.sleep, [], [])
+    expect(day.sleep_score).toBe(typeof overallSleepScore === 'number' ? overallSleepScore : overallSleepScore.value)
+    expect(Object.values(day).some(value => typeof value === 'number' && !Number.isFinite(value))).toBe(false)
+  })
+
   it('extracts sleep durations from a real-shape sleep payload', async () => {
     const supabase = makeStubSupabase([
       {
@@ -393,7 +405,7 @@ describe('mergeWithWebhookData', () => {
     it('reads past the database page limit without losing older runs', async () => {
       const rows = Array.from({ length: 1001 }, (_, index) => ({
         webhook_type: 'activity', created_at: '2026-04-27T18:00:00Z',
-        payload: { activityId: index + 1, startTimeInSeconds: 1777300000 + index, activityType: 'RUNNING' },
+        payload: { activityId: index + 1, startTimeInSeconds: 1777300000 + index, activityType: 'RUNNING',durationInSeconds:600 },
       }))
       const out = await getWebhookHealthData(makeStubSupabase(rows), 'user', 30)
       expect(out.activities).toHaveLength(1001)

@@ -1,0 +1,1119 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.1"
+  }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+  public: {
+    Tables: {
+      apple_health_daily_metrics: {
+        Row: {
+          active_energy_kcal: number | null
+          canonical_attempts: number
+          canonical_error: string | null
+          canonical_next_attempt_at: string
+          canonical_processed: boolean
+          date: string
+          hrv: number | null
+          id: string
+          resting_hr: number | null
+          sleep_duration_seconds: number | null
+          source: string
+          steps: number | null
+          synced_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active_energy_kcal?: number | null
+          canonical_attempts?: number
+          canonical_error?: string | null
+          canonical_next_attempt_at?: string
+          canonical_processed?: boolean
+          date: string
+          hrv?: number | null
+          id?: string
+          resting_hr?: number | null
+          sleep_duration_seconds?: number | null
+          source?: string
+          steps?: number | null
+          synced_at?: string | null
+          user_id: string
+        }
+        Update: {
+          active_energy_kcal?: number | null
+          canonical_attempts?: number
+          canonical_error?: string | null
+          canonical_next_attempt_at?: string
+          canonical_processed?: boolean
+          date?: string
+          hrv?: number | null
+          id?: string
+          resting_hr?: number | null
+          sleep_duration_seconds?: number | null
+          source?: string
+          steps?: number | null
+          synced_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      apple_health_workouts: {
+        Row: {
+          active_energy_kcal: number | null
+          avg_hr: number | null
+          avg_pace_seconds_per_km: number | null
+          canonical_attempts: number
+          canonical_error: string | null
+          canonical_next_attempt_at: string
+          canonical_processed: boolean
+          created_at: string
+          distance_meters: number | null
+          duration_seconds: number
+          elevation_gain_meters: number | null
+          id: string
+          max_hr: number | null
+          source: string
+          source_activity_id: string
+          sport_type: string
+          start_time: string
+          synced_at: string
+          user_id: string
+          workout_title: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active_energy_kcal?: number | null
+          avg_hr?: number | null
+          avg_pace_seconds_per_km?: number | null
+          canonical_attempts?: number
+          canonical_error?: string | null
+          canonical_next_attempt_at?: string
+          canonical_processed?: boolean
+          created_at?: string
+          distance_meters?: number | null
+          duration_seconds: number
+          elevation_gain_meters?: number | null
+          id?: string
+          max_hr?: number | null
+          source?: string
+          source_activity_id: string
+          sport_type?: string
+          start_time: string
+          synced_at?: string
+          user_id: string
+          workout_title?: string | null
+        }
+        Update: {
+          active_energy_kcal?: number | null
+          avg_hr?: number | null
+          avg_pace_seconds_per_km?: number | null
+          canonical_attempts?: number
+          canonical_error?: string | null
+          canonical_next_attempt_at?: string
+          canonical_processed?: boolean
+          created_at?: string
+          distance_meters?: number | null
+          duration_seconds?: number
+          elevation_gain_meters?: number | null
+          id?: string
+          max_hr?: number | null
+          source?: string
+          source_activity_id?: string
+          sport_type?: string
+          start_time?: string
+          synced_at?: string
+          user_id?: string
+          workout_title?: string | null
+        }
+        Relationships: []
+      }
+      canonical_activities: {
+        Row: {
+          active_calories: number | null
+          activity_type: string
+          aerobic_training_effect: number | null
+          anaerobic_training_effect: number | null
+          avg_cadence: number | null
+          avg_hr: number | null
+          avg_pace_seconds_per_km: number | null
+          created_at: string
+          device_name: string | null
+          distance_meters: number | null
+          duration_seconds: number
+          elevation_gain_meters: number | null
+          end_time: string | null
+          field_provenance: NonNullable<Json>
+          id: string
+          max_hr: number | null
+          name: string | null
+          perceived_exertion: number | null
+          primary_provider: string
+          sources: NonNullable<Json>
+          start_time: string
+          total_calories: number | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active_calories?: number | null
+          activity_type?: string
+          aerobic_training_effect?: number | null
+          anaerobic_training_effect?: number | null
+          avg_cadence?: number | null
+          avg_hr?: number | null
+          avg_pace_seconds_per_km?: number | null
+          created_at?: string
+          device_name?: string | null
+          distance_meters?: number | null
+          duration_seconds: number
+          elevation_gain_meters?: number | null
+          end_time?: string | null
+          field_provenance?: NonNullable<Json>
+          id?: string
+          max_hr?: number | null
+          name?: string | null
+          perceived_exertion?: number | null
+          primary_provider: string
+          sources?: NonNullable<Json>
+          start_time: string
+          total_calories?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          active_calories?: number | null
+          activity_type?: string
+          aerobic_training_effect?: number | null
+          anaerobic_training_effect?: number | null
+          avg_cadence?: number | null
+          avg_hr?: number | null
+          avg_pace_seconds_per_km?: number | null
+          created_at?: string
+          device_name?: string | null
+          distance_meters?: number | null
+          duration_seconds?: number
+          elevation_gain_meters?: number | null
+          end_time?: string | null
+          field_provenance?: NonNullable<Json>
+          id?: string
+          max_hr?: number | null
+          name?: string | null
+          perceived_exertion?: number | null
+          primary_provider?: string
+          sources?: NonNullable<Json>
+          start_time?: string
+          total_calories?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      canonical_daily_metrics: {
+        Row: {
+          active_calories: number | null
+          active_minutes: number | null
+          avg_hr: number | null
+          awake_seconds: number | null
+          body_battery_charged: number | null
+          body_battery_drained: number | null
+          body_battery_high: number | null
+          body_battery_low: number | null
+          created_at: string
+          date: string
+          deep_sleep_seconds: number | null
+          field_provenance: NonNullable<Json>
+          fitness_level: string | null
+          hrv: number | null
+          id: string
+          light_sleep_seconds: number | null
+          max_hr: number | null
+          rem_sleep_seconds: number | null
+          resting_hr: number | null
+          sedentary_minutes: number | null
+          sleep_score: number | null
+          sources: NonNullable<Json>
+          steps: number | null
+          stress_level: number | null
+          total_calories: number | null
+          total_distance_meters: number | null
+          total_sleep_seconds: number | null
+          updated_at: string
+          user_id: string
+          vigorous_minutes: number | null
+          vo2max: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          active_calories?: number | null
+          active_minutes?: number | null
+          avg_hr?: number | null
+          awake_seconds?: number | null
+          body_battery_charged?: number | null
+          body_battery_drained?: number | null
+          body_battery_high?: number | null
+          body_battery_low?: number | null
+          created_at?: string
+          date: string
+          deep_sleep_seconds?: number | null
+          field_provenance?: NonNullable<Json>
+          fitness_level?: string | null
+          hrv?: number | null
+          id?: string
+          light_sleep_seconds?: number | null
+          max_hr?: number | null
+          rem_sleep_seconds?: number | null
+          resting_hr?: number | null
+          sedentary_minutes?: number | null
+          sleep_score?: number | null
+          sources?: NonNullable<Json>
+          steps?: number | null
+          stress_level?: number | null
+          total_calories?: number | null
+          total_distance_meters?: number | null
+          total_sleep_seconds?: number | null
+          updated_at?: string
+          user_id: string
+          vigorous_minutes?: number | null
+          vo2max?: number | null
+        }
+        Update: {
+          active_calories?: number | null
+          active_minutes?: number | null
+          avg_hr?: number | null
+          awake_seconds?: number | null
+          body_battery_charged?: number | null
+          body_battery_drained?: number | null
+          body_battery_high?: number | null
+          body_battery_low?: number | null
+          created_at?: string
+          date?: string
+          deep_sleep_seconds?: number | null
+          field_provenance?: NonNullable<Json>
+          fitness_level?: string | null
+          hrv?: number | null
+          id?: string
+          light_sleep_seconds?: number | null
+          max_hr?: number | null
+          rem_sleep_seconds?: number | null
+          resting_hr?: number | null
+          sedentary_minutes?: number | null
+          sleep_score?: number | null
+          sources?: NonNullable<Json>
+          steps?: number | null
+          stress_level?: number | null
+          total_calories?: number | null
+          total_distance_meters?: number | null
+          total_sleep_seconds?: number | null
+          updated_at?: string
+          user_id?: string
+          vigorous_minutes?: number | null
+          vo2max?: number | null
+        }
+        Relationships: []
+      }
+      donations: {
+        Row: {
+          amount_cents: number
+          created_at: string | null
+          email: string | null
+          id: string
+          stripe_session_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          created_at?: string | null
+          email?: string | null
+          id?: string
+          stripe_session_id: string
+        }
+        Update: {
+          amount_cents?: number
+          created_at?: string | null
+          email?: string | null
+          id?: string
+          stripe_session_id?: string
+        }
+        Relationships: []
+      }
+      email_history: {
+        Row: {
+          error_message: string | null
+          id: string
+          platform: string
+          sent_at: string | null
+          status: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          error_message?: string | null
+          id?: string
+          platform: string
+          sent_at?: string | null
+          status?: string | null
+          user_id: string
+        }
+        Update: {
+          error_message?: string | null
+          id?: string
+          platform?: string
+          sent_at?: string | null
+          status?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_history_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fitness_data_state: {
+        Row: {
+          revision: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          revision?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          revision?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      fitness_source_records: {
+        Row: {
+          canonical_activity_id: string | null
+          data: NonNullable<Json>
+          field_observed_at: NonNullable<Json>
+          id: string
+          kind: string
+          observed_at: string
+          provider: string
+          received_at: string
+          source_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          canonical_activity_id?: string | null
+          data: NonNullable<Json>
+          field_observed_at?: NonNullable<Json>
+          id?: string
+          kind: string
+          observed_at?: string
+          provider: string
+          received_at?: string
+          source_id: string
+          user_id: string
+        }
+        Update: {
+          canonical_activity_id?: string | null
+          data?: NonNullable<Json>
+          field_observed_at?: NonNullable<Json>
+          id?: string
+          kind?: string
+          observed_at?: string
+          provider?: string
+          received_at?: string
+          source_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fitness_source_records_canonical_activity_id_fkey"
+            columns: ["canonical_activity_id"]
+            isOneToOne: false
+            referencedRelation: "canonical_activities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fitness_sync_coverage: {
+        Row: {
+          date: string
+          provider: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          date: string
+          provider: string
+          user_id: string
+        }
+        Update: {
+          date?: string
+          provider?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      garmin_webhook_deliveries: {
+        Row: {
+          attempts: number
+          created_at: string | null
+          error_message: string | null
+          garmin_user_id: string
+          id: string
+          next_attempt_at: string
+          payload: NonNullable<Json>
+          processed: boolean | null
+          processed_at: string | null
+          processing_status: string
+          updated_at: string | null
+          user_id: string | null
+          webhook_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          created_at?: string | null
+          error_message?: string | null
+          garmin_user_id: string
+          id?: string
+          next_attempt_at?: string
+          payload: NonNullable<Json>
+          processed?: boolean | null
+          processed_at?: string | null
+          processing_status?: string
+          updated_at?: string | null
+          user_id?: string | null
+          webhook_type: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string | null
+          error_message?: string | null
+          garmin_user_id?: string
+          id?: string
+          next_attempt_at?: string
+          payload?: NonNullable<Json>
+          processed?: boolean | null
+          processed_at?: string | null
+          processing_status?: string
+          updated_at?: string | null
+          user_id?: string | null
+          webhook_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "garmin_webhook_deliveries_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      generated_plans: {
+        Row: {
+          analysis_json: NonNullable<Json>
+          created_at: string | null
+          id: string
+          input_version: string | null
+          insights_json: Json | null
+          plan_json: NonNullable<Json>
+          user_id: string
+          week_start_date: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          analysis_json: NonNullable<Json>
+          created_at?: string | null
+          id?: string
+          input_version?: string | null
+          insights_json?: Json | null
+          plan_json: NonNullable<Json>
+          user_id: string
+          week_start_date?: string | null
+        }
+        Update: {
+          analysis_json?: NonNullable<Json>
+          created_at?: string | null
+          id?: string
+          input_version?: string | null
+          insights_json?: Json | null
+          plan_json?: NonNullable<Json>
+          user_id?: string
+          week_start_date?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "generated_plans_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      oauth_attempts: {
+        Row: {
+          created_at: string | null
+          error_code: string | null
+          error_message: string | null
+          flow_id: string
+          id: string
+          metadata: Json | null
+          platform: string
+          status: string
+          step: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          error_code?: string | null
+          error_message?: string | null
+          flow_id: string
+          id?: string
+          metadata?: Json | null
+          platform: string
+          status: string
+          step: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          error_code?: string | null
+          error_message?: string | null
+          flow_id?: string
+          id?: string
+          metadata?: Json | null
+          platform?: string
+          status?: string
+          step?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oauth_attempts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_history: {
+        Row: {
+          analysis_json: Json | null
+          created_at: string | null
+          id: string
+          input_version: string | null
+          insights_json: Json | null
+          plan_json: NonNullable<Json>
+          user_id: string
+          week_start_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          analysis_json?: Json | null
+          created_at?: string | null
+          id?: string
+          input_version?: string | null
+          insights_json?: Json | null
+          plan_json: NonNullable<Json>
+          user_id: string
+          week_start_date: string
+        }
+        Update: {
+          analysis_json?: Json | null
+          created_at?: string | null
+          id?: string
+          input_version?: string | null
+          insights_json?: Json | null
+          plan_json?: NonNullable<Json>
+          user_id?: string
+          week_start_date?: string
+        }
+        Relationships: []
+      }
+      plan_modifications: {
+        Row: {
+          adjusted_mileage: number
+          concerns: string[]
+          created_at: string | null
+          id: string
+          original_mileage: number
+          phase: string
+          recovery_adjustment: number
+          user_id: string
+          week_start_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          adjusted_mileage: number
+          concerns: string[]
+          created_at?: string | null
+          id?: string
+          original_mileage: number
+          phase: string
+          recovery_adjustment: number
+          user_id: string
+          week_start_date: string
+        }
+        Update: {
+          adjusted_mileage?: number
+          concerns?: string[]
+          created_at?: string | null
+          id?: string
+          original_mileage?: number
+          phase?: string
+          recovery_adjustment?: number
+          user_id?: string
+          week_start_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_modifications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      platform_connections: {
+        Row: {
+          created_at: string | null
+          expires_at: string | null
+          garmin_user_id: string | null
+          id: string
+          iv: string
+          platform: string
+          status: string | null
+          tokens_encrypted: string
+          updated_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          expires_at?: string | null
+          garmin_user_id?: string | null
+          id?: string
+          iv: string
+          platform: string
+          status?: string | null
+          tokens_encrypted: string
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          expires_at?: string | null
+          garmin_user_id?: string | null
+          id?: string
+          iv?: string
+          platform?: string
+          status?: string | null
+          tokens_encrypted?: string
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_connections_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      training_configs: {
+        Row: {
+          created_at: string | null
+          current_weekly_mileage: number | null
+          custom_distance_miles: number | null
+          email_day: string | null
+          email_enabled: boolean | null
+          email_time: string | null
+          experience_level: string | null
+          goal_category: string
+          goal_date: string | null
+          goal_target: string | null
+          goal_time_minutes: number | null
+          goal_type: string
+          intensity_preference: string | null
+          preferred_long_run_day: string | null
+          race_name: string | null
+          runs_per_week: number | null
+          taper_weeks: number
+          target_weekly_mileage: number | null
+          updated_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          current_weekly_mileage?: number | null
+          custom_distance_miles?: number | null
+          email_day?: string | null
+          email_enabled?: boolean | null
+          email_time?: string | null
+          experience_level?: string | null
+          goal_category: string
+          goal_date?: string | null
+          goal_target?: string | null
+          goal_time_minutes?: number | null
+          goal_type: string
+          intensity_preference?: string | null
+          preferred_long_run_day?: string | null
+          race_name?: string | null
+          runs_per_week?: number | null
+          taper_weeks?: number
+          target_weekly_mileage?: number | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          current_weekly_mileage?: number | null
+          custom_distance_miles?: number | null
+          email_day?: string | null
+          email_enabled?: boolean | null
+          email_time?: string | null
+          experience_level?: string | null
+          goal_category?: string
+          goal_date?: string | null
+          goal_target?: string | null
+          goal_time_minutes?: number | null
+          goal_type?: string
+          intensity_preference?: string | null
+          preferred_long_run_day?: string | null
+          race_name?: string | null
+          runs_per_week?: number | null
+          taper_weeks?: number
+          target_weekly_mileage?: number | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "training_configs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_profiles: {
+        Row: {
+          created_at: string | null
+          distance_unit: string
+          email: string
+          id: string
+          name: string
+          onboarding_completed_at: string | null
+          onboarding_status: string | null
+          preferred_platform: string | null
+          timezone: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          distance_unit?: string
+          email: string
+          id: string
+          name: string
+          onboarding_completed_at?: string | null
+          onboarding_status?: string | null
+          preferred_platform?: string | null
+          timezone?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          distance_unit?: string
+          email?: string
+          id?: string
+          name?: string
+          onboarding_completed_at?: string | null
+          onboarding_status?: string | null
+          preferred_platform?: string | null
+          timezone?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      webhook_attempts: {
+        Row: {
+          created_at: string | null
+          duration_ms: number | null
+          error_code: string | null
+          error_message: string | null
+          flow_id: string
+          id: string
+          metadata: Json | null
+          status: string
+          step: string
+          stripe_event_id: string | null
+          stripe_event_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          duration_ms?: number | null
+          error_code?: string | null
+          error_message?: string | null
+          flow_id: string
+          id?: string
+          metadata?: Json | null
+          status: string
+          step: string
+          stripe_event_id?: string | null
+          stripe_event_type: string
+        }
+        Update: {
+          created_at?: string | null
+          duration_ms?: number | null
+          error_code?: string | null
+          error_message?: string | null
+          flow_id?: string
+          id?: string
+          metadata?: Json | null
+          status?: string
+          step?: string
+          stripe_event_id?: string | null
+          stripe_event_type?: string
+        }
+        Relationships: []
+      }
+      workout_feedback: {
+        Row: {
+          completed: boolean
+          created_at: string
+          felt: string | null
+          id: string
+          notes: string | null
+          rpe: number | null
+          user_id: string
+          workout_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed?: boolean
+          created_at?: string
+          felt?: string | null
+          id?: string
+          notes?: string | null
+          rpe?: number | null
+          user_id: string
+          workout_id: string
+        }
+        Update: {
+          completed?: boolean
+          created_at?: string
+          felt?: string | null
+          id?: string
+          notes?: string | null
+          rpe?: number | null
+          user_id?: string
+          workout_id?: string
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      fitness_provider_rank: {
+        Args: { field: string; provider: string }
+        Returns: number
+      }
+      upsert_fitness_source: {
+        Args: {
+          p_data: Json
+          p_kind: string
+          p_observed_at?: string
+          p_provider: string
+          p_source_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
+  public: {
+    Enums: {},
+  },
+} as const

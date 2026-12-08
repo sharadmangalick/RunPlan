@@ -22,19 +22,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateMobileRequest, isAuthError } from '@/lib/mobile/auth'
 import { createAdminClient } from '@/lib/supabase-server'
-import { generateTrainingPlan, DayPlan } from '@/lib/training/planner'
-import { analyzeTrainingData } from '@/lib/training/analyzer'
-import { getUnifiedPlatformData } from '@/lib/data'
-import type { TrainingConfig } from '@/lib/database.types'
-
-const DAYS_OF_WEEK = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+import type { DayPlan } from '@/lib/training/planner'
+import { getTrainingContext } from '@/lib/training/context'
+import { localClock, localDate } from '@/lib/dates'
 
 function getTodayDateString(): string {
-  return new Date().toISOString().split('T')[0]
-}
-
-function getDayOfWeek(): string {
-  return DAYS_OF_WEEK[new Date().getDay()]
+  return localDate(new Date())
 }
 
 function mapWorkoutTypeToEffort(type: string): string | null {
@@ -76,9 +69,10 @@ export async function GET(request: NextRequest) {
       .from('training_configs')
       .select('*')
       .eq('user_id', auth.userId)
-      .single()
+      .maybeSingle()
 
-    if (configError || !config) {
+    if (configError) throw new Error(configError.message)
+    if (!config) {
       // No config yet — return a gentle rest/setup prompt
       return NextResponse.json({
         date: getTodayDateString(),
@@ -94,22 +88,16 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    const trainingConfig = config as TrainingConfig
-
-    // Get unified platform data from canonical store (includes Apple Health + any other providers)
-    const platformData = await getUnifiedPlatformData(adminClient, auth.userId, 30)
-
-    // Analyze and generate plan
-    const analysis = analyzeTrainingData(platformData)
-    const plan = generateTrainingPlan(trainingConfig, analysis, 'mi')
+    const { plan,analysis,profile,inputVersion } = await getTrainingContext(adminClient,auth.userId,{ upcomingOnSunday:false })
+    const clock = localClock(new Date(),profile.timezone)
 
     // Find today's workout
-    const today = getDayOfWeek()
+    const today = clock.day
     const todayPlan = plan.daily_plan.find(d => d.day.toLowerCase() === today)
 
     if (!todayPlan || todayPlan.workout_type === 'rest') {
       return NextResponse.json({
-        date: getTodayDateString(),
+        date: clock.date,
         recommendation_status: 'rest',
         title: 'Rest Day',
         description: todayPlan?.description || 'Take it easy today. Recovery is part of the plan.',
@@ -143,7 +131,8 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({
-      date: getTodayDateString(),
+      date: clock.date,
+      input_version: inputVersion,
       recommendation_status: status,
       title: todayPlan.title,
       description: todayPlan.description,

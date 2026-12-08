@@ -13,10 +13,16 @@ import type {
   VO2MaxData,
   AllPlatformData,
 } from '../platforms/interface'
+import { addCalendarDays, localDate, DEFAULT_TIME_ZONE } from '@/lib/dates'
 
 // Analysis result types
 export interface MetricAnalysis {
   available: boolean
+  freshness?: 'fresh' | 'stale' | 'missing'
+  latest_date?: string
+  sample_count?: number
+  recent_sample_count?: number
+  estimated?: boolean
   baseline?: number
   current?: number
   change?: number
@@ -158,11 +164,14 @@ export class TrainingAnalyzer {
   private data: AllPlatformData
 
   constructor(data: AllPlatformData) {
+    const today = localDate(new Date(),data.coverage?.timeZone)
     this.data = {
       ...data,
-      heartRate: [...data.heartRate].sort((a, b) => a.date.localeCompare(b.date)),
-      dailySummaries: [...data.dailySummaries].sort((a, b) => a.date.localeCompare(b.date)),
-      vo2max: data.vo2max ? [...data.vo2max].sort((a, b) => a.date.localeCompare(b.date)) : undefined,
+      activities: data.activities.filter(a => a.date.getTime() <= Date.now()),
+      sleep: data.sleep.filter(d => d.date <= today),
+      heartRate: data.heartRate.filter(d => d.date <= today).sort((a, b) => a.date.localeCompare(b.date)),
+      dailySummaries: data.dailySummaries.filter(d => d.date <= today).sort((a, b) => a.date.localeCompare(b.date)),
+      vo2max: data.vo2max?.filter(d => d.date <= today).sort((a, b) => a.date.localeCompare(b.date)),
     }
   }
 
@@ -180,6 +189,24 @@ export class TrainingAnalyzer {
     const steps = this.analyzeSteps()
     const rpe = this.analyzeRPE()
     const day_of_week = this.analyzeDayOfWeek()
+
+    this.annotateFreshness(resting_hr, this.data.heartRate.filter(d => d.resting_hr > 0 && !d.resting_hr_estimated))
+    if (!resting_hr.sample_count) {
+      const estimates = this.data.heartRate.filter(d => d.resting_hr > 0 && d.resting_hr_estimated)
+      this.annotateFreshness(resting_hr, estimates)
+      if (estimates.length) {
+        resting_hr.estimated = true
+        resting_hr.current = Math.round(mean(estimates.map(d => d.resting_hr)))
+        resting_hr.available = false
+      }
+    }
+    this.annotateFreshness(body_battery, this.data.dailySummaries.filter(d => d.body_battery_high != null))
+    this.annotateFreshness(sleep, this.data.sleep.filter(d => d.total_sleep_hours > 0))
+    this.annotateFreshness(stress, this.data.dailySummaries.filter(d => d.stress_level != null && d.stress_level >= 0))
+    this.annotateFreshness(steps, this.data.dailySummaries.filter(d => d.steps != null && d.steps >= 0))
+    this.annotateFreshness(sedentary, this.data.dailySummaries.filter(d => d.sedentary_minutes != null))
+    this.annotateFreshness(vo2max, this.data.vo2max || [])
+    this.annotateFreshness(rpe, this.data.activities.filter(d => d.perceived_exertion != null).map(d => ({ date: localDate(d.date, this.data.coverage?.timeZone) })))
 
     // Store partial results for recommendation generation
     const partialResults = {
@@ -211,6 +238,17 @@ export class TrainingAnalyzer {
     }
   }
 
+  private annotateFreshness(metric: MetricAnalysis, readings: Array<{ date: string }>): void {
+    const today = localDate(new Date(), this.data.coverage?.timeZone || DEFAULT_TIME_ZONE)
+    const valid = readings.filter(d => d.date <= today)
+    const recent = valid.filter(d => d.date >= addCalendarDays(today, -6))
+    metric.latest_date = valid.map(d => d.date).sort().at(-1)
+    metric.sample_count = valid.length
+    metric.recent_sample_count = recent.length
+    metric.freshness = !valid.length ? 'missing' : recent.length ? 'fresh' : 'stale'
+    if (metric.freshness !== 'fresh') metric.available = false
+  }
+
   private analyzeOverview() {
     const dates = this.data.dailySummaries.map(d => d.date).sort()
     return {
@@ -228,7 +266,7 @@ export class TrainingAnalyzer {
 
   private analyzeRestingHR(): RestingHRAnalysis {
     const rhrValues = this.data.heartRate
-      .filter(hr => hr.resting_hr > 0)
+      .filter(hr => hr.resting_hr > 0 && !hr.resting_hr_estimated)
       .map(hr => hr.resting_hr)
 
     if (rhrValues.length === 0) {
@@ -237,7 +275,9 @@ export class TrainingAnalyzer {
 
     // Calculate baseline (first 14 days) vs recent (last 14 days)
     const first14 = rhrValues.slice(0, Math.min(14, rhrValues.length))
-    const last14 = rhrValues.slice(-Math.min(14, rhrValues.length))
+    const cutoff = addCalendarDays(localDate(new Date(),this.data.coverage?.timeZone),-6)
+    const recentValues = this.data.heartRate.filter(hr => hr.date >= cutoff && hr.resting_hr > 0 && !hr.resting_hr_estimated).map(hr => hr.resting_hr)
+    const last14 = recentValues.length ? recentValues : rhrValues.slice(-Math.min(14, rhrValues.length))
 
     const baseline = mean(first14)
     const recent = mean(last14)
@@ -260,10 +300,10 @@ export class TrainingAnalyzer {
 
   private analyzeBodyBattery(): BodyBatteryAnalysis {
     const bbValues = this.data.dailySummaries
-      .filter(d => d.body_battery_high && d.body_battery_high > 0)
+      .filter(d => d.body_battery_high != null && d.body_battery_high >= 0)
       .map(d => ({
         high: d.body_battery_high!,
-        charged: d.body_battery_charged || 0,
+        charged: d.body_battery_charged,
       }))
 
     if (bbValues.length === 0) {
@@ -271,10 +311,12 @@ export class TrainingAnalyzer {
     }
 
     const allHighs = bbValues.map(v => v.high)
-    const allCharged = bbValues.filter(v => v.charged > 0).map(v => v.charged)
+    const allCharged = bbValues.map(v => v.charged).filter((value): value is number => value != null && value >= 0)
 
     const first14 = allHighs.slice(0, Math.min(14, allHighs.length))
-    const last14 = allHighs.slice(-Math.min(14, allHighs.length))
+    const cutoff = addCalendarDays(localDate(new Date(),this.data.coverage?.timeZone),-6)
+    const recentValues = this.data.dailySummaries.filter(d => d.date >= cutoff && d.body_battery_high != null).map(d => d.body_battery_high!)
+    const last14 = recentValues.length ? recentValues : allHighs.slice(-Math.min(14, allHighs.length))
 
     const baseline = mean(first14)
     const recent = mean(last14)
@@ -285,7 +327,7 @@ export class TrainingAnalyzer {
       baseline_wake: Math.round(baseline),
       current_wake: Math.round(recent),
       change: Math.round(change),
-      avg_recharge: allCharged.length > 0 ? Math.round(mean(allCharged)) : 0,
+      avg_recharge: allCharged.length > 0 ? Math.round(mean(allCharged)) : undefined,
       min: Math.min(...allHighs),
       max: Math.max(...allHighs),
       trend: change < -5 ? 'declining' : change > 5 ? 'improving' : 'stable',
@@ -338,37 +380,37 @@ export class TrainingAnalyzer {
       return { available: false }
     }
 
-    const under6 = sleepHours.filter(h => h < 6).length
-    const nights7plus = sleepHours.filter(h => h >= 7).length
-
     // Last-7-days subset for the prior-week recap in the weekly email.
-    const sevenDaysAgo = new Date()
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7)
-    const sevenDayCutoff = sevenDaysAgo.toISOString().slice(0, 10)
+    const sevenDayCutoff = addCalendarDays(localDate(new Date(), this.data.coverage?.timeZone), -6)
     const weeklyHours = validSleep
       .filter(s => s.date >= sevenDayCutoff)
       .map(s => s.total_sleep_hours)
 
+    const currentHours = weeklyHours.length ? weeklyHours : sleepHours
+    const under6 = currentHours.filter(h => h < 6).length
+    const nights7plus = currentHours.filter(h => h >= 7).length
+
     return {
       available: true,
-      avg_hours: Math.round(mean(sleepHours) * 10) / 10,
+      baseline: Math.round(mean(sleepHours) * 10) / 10,
+      avg_hours: Math.round(mean(currentHours) * 10) / 10,
       min_hours: Math.round(Math.min(...sleepHours) * 10) / 10,
       max_hours: Math.round(Math.max(...sleepHours) * 10) / 10,
       under_6h_nights: under6,
-      under_6h_pct: Math.round((under6 / sleepHours.length) * 100),
+      under_6h_pct: Math.round((under6 / currentHours.length) * 100),
       nights_7plus: nights7plus,
-      nights_7plus_pct: Math.round((nights7plus / sleepHours.length) * 100),
-      total_nights: sleepHours.length,
+      nights_7plus_pct: Math.round((nights7plus / currentHours.length) * 100),
+      total_nights: currentHours.length,
       weekly_avg_hours: weeklyHours.length > 0 ? Math.round(mean(weeklyHours) * 10) / 10 : undefined,
       weekly_under_6h_nights: weeklyHours.filter(h => h < 6).length,
       weekly_total_nights: weeklyHours.length,
-      status: mean(sleepHours) < 6.5 ? 'concern' : mean(sleepHours) >= 7 ? 'good' : 'normal',
+      status: mean(currentHours) < 6.5 ? 'concern' : mean(currentHours) >= 7 ? 'good' : 'normal',
     }
   }
 
   private analyzeSedentary(): SedentaryAnalysis {
     const sedHours = this.data.dailySummaries
-      .filter(d => d.sedentary_minutes && d.sedentary_minutes > 0)
+      .filter(d => d.sedentary_minutes != null && d.sedentary_minutes >= 0)
       .map(d => (d.sedentary_minutes || 0) / 60)
 
     if (sedHours.length === 0) {
@@ -388,7 +430,7 @@ export class TrainingAnalyzer {
   }
 
   private analyzeStress(): StressAnalysis {
-    const validDays = this.data.dailySummaries.filter(d => d.stress_level && d.stress_level > 0)
+    const validDays = this.data.dailySummaries.filter(d => d.stress_level != null && d.stress_level >= 0)
     const stressValues = validDays.map(d => d.stress_level!)
 
     if (stressValues.length === 0) {
@@ -398,16 +440,15 @@ export class TrainingAnalyzer {
     const highStressDays = stressValues.filter(s => s > 45).length
 
     // Last-7-days subset for the prior-week recap in the email.
-    const sevenDaysAgo = new Date()
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7)
-    const cutoff = sevenDaysAgo.toISOString().slice(0, 10)
+    const cutoff = addCalendarDays(localDate(new Date(), this.data.coverage?.timeZone), -6)
     const weeklyValues = validDays
       .filter(d => d.date >= cutoff)
       .map(d => d.stress_level!)
+    const currentValues = weeklyValues.length ? weeklyValues : stressValues
 
     return {
       available: true,
-      avg: Math.round(mean(stressValues)),
+      avg: Math.round(mean(currentValues)),
       min: Math.min(...stressValues),
       max: Math.max(...stressValues),
       high_stress_days: highStressDays,
@@ -415,14 +456,14 @@ export class TrainingAnalyzer {
       weekly_avg: weeklyValues.length > 0 ? Math.round(mean(weeklyValues)) : undefined,
       weekly_high_stress_days: weeklyValues.filter(s => s > 45).length,
       weekly_total_days: weeklyValues.length,
-      status: mean(stressValues) > 45 ? 'concern' : mean(stressValues) < 35 ? 'good' : 'normal',
+      status: mean(currentValues) > 45 ? 'concern' : mean(currentValues) < 35 ? 'good' : 'normal',
     }
   }
 
   private analyzeSteps(): StepsAnalysis {
     const stepValues = this.data.dailySummaries
-      .filter(d => d.steps > 0)
       .map(d => d.steps)
+      .filter((steps): steps is number => steps != null && steps >= 0)
 
     if (stepValues.length === 0) {
       return { available: false }
@@ -549,9 +590,9 @@ export class TrainingAnalyzer {
       const date = new Date(summary.date)
       const dayName = days[date.getDay() === 0 ? 6 : date.getDay() - 1]
 
-      if (summary.steps > 0) byDay[dayName].steps.push(summary.steps)
+      if (summary.steps != null && summary.steps >= 0) byDay[dayName].steps.push(summary.steps)
       if (summary.body_battery_high) byDay[dayName].bb.push(summary.body_battery_high)
-      if (summary.stress_level) byDay[dayName].stress.push(summary.stress_level)
+      if (summary.stress_level != null && summary.stress_level >= 0) byDay[dayName].stress.push(summary.stress_level)
     }
 
     // Add sleep by day
@@ -609,7 +650,7 @@ export class TrainingAnalyzer {
       recs.push({
         category: 'Recovery',
         priority: 'high',
-        finding: `Body Battery wake average is ${results.body_battery.current_wake} (baseline: ${results.body_battery.baseline_wake})`,
+        finding: `Body Battery daily-high average is ${results.body_battery.current_wake} (baseline: ${results.body_battery.baseline_wake})`,
         recommendation: 'Focus on sleep quality and stress management. Consider earlier bedtime.',
         science: 'Body Battery below 60 suggests chronic recovery deficit.',
       })

@@ -152,12 +152,15 @@ interface ActivityWebhookPayload {
 
 type StoredWebhookPayload = ActivityWebhookPayload & HealthSnapshotPayload & UserMetricsPayload
   & StressWebhookPayload & GarminSleepRaw & GarminDailyStatsRaw & {
-    overallSleepScore?: number
+    overallSleepScore?: number | { value?: number }
     timeOffsetHeartRateSamples?: Record<string, number>
   }
 
 function normalizeWebhookActivity(p: ActivityWebhookPayload): Activity | null {
-  if (!p.activityId || !p.startTimeInSeconds) return null
+  if (!p.activityId || !p.startTimeInSeconds || !Number.isFinite(p.startTimeInSeconds) || !p.durationInSeconds || !Number.isFinite(p.durationInSeconds) || p.durationInSeconds < 0) {
+    log('warn','Garmin activity is missing a valid identity, UTC start, or duration',{ activityId:p.activityId })
+    return null
+  }
   const distanceMiles = metersToMiles(p.distanceInMeters || 0)
   const durationMinutes = secondsToMinutes(p.durationInSeconds || 0)
   return {
@@ -218,7 +221,11 @@ export async function getWebhookHealthData(
     if (!data || data.length < pageSize) break
   }
 
-  if (!webhooks || webhooks.length === 0) {
+  return normalizeWebhookDeliveries(webhooks)
+}
+
+export function normalizeWebhookDeliveries(webhooks: Array<{ webhook_type: string; payload: StoredWebhookPayload; created_at: string }>): AllPlatformData & { vo2max: VO2MaxData[] } {
+  if (webhooks.length === 0) {
     return { sleep: [], dailySummaries: [], heartRate: [], vo2max: [], activities: [] }
   }
 
@@ -256,7 +263,7 @@ export async function getWebhookHealthData(
             light_sleep_hours: (p.lightSleepDurationInSeconds || 0) / 3600,
             rem_sleep_hours: (p.remSleepInSeconds || 0) / 3600,
             awake_hours: (p.awakeDurationInSeconds || 0) / 3600,
-            sleep_score: p.overallSleepScore ?? p.sleepScores?.overall?.value,
+            sleep_score: (typeof p.overallSleepScore === 'number' ? p.overallSleepScore : p.overallSleepScore?.value) ?? p.sleepScores?.overall?.value,
           })
         }
         break
@@ -272,13 +279,13 @@ export async function getWebhookHealthData(
           // separately below from the HR samples array.
           dailySummaries.push({
             date,
-            steps: p.steps || 0,
+            steps: p.steps,
             total_distance_miles: p.distanceInMeters ? metersToMiles(p.distanceInMeters) : undefined,
             active_calories: p.activeKilocalories,
-            total_calories: p.bmrKilocalories,
+            total_calories: p.bmrKilocalories != null && p.activeKilocalories != null ? p.bmrKilocalories + p.activeKilocalories : undefined,
             sedentary_minutes: undefined,
-            active_minutes: p.activeTimeInSeconds ? Math.round(p.activeTimeInSeconds / 60) : undefined,
-            vigorous_minutes: p.vigorousIntensityDurationInSeconds
+            active_minutes: p.activeTimeInSeconds != null ? Math.round(p.activeTimeInSeconds / 60) : undefined,
+            vigorous_minutes: p.vigorousIntensityDurationInSeconds != null
               ? Math.round(p.vigorousIntensityDurationInSeconds / 60)
               : undefined,
             stress_level: p.averageStressLevel,
@@ -287,11 +294,14 @@ export async function getWebhookHealthData(
 
         // RHR derivation: works automatically once a day, no Health Snapshot
         // required. See deriveRestingHrFromSamples for the methodology.
-        if (!seenHRDates.has(date)) {
-          const restingHr = deriveRestingHrFromSamples(p.timeOffsetHeartRateSamples)
+        if (!seenHRDates.has(date) || (p.restingHeartRate != null && heartRate.find(hr => hr.date === date)?.resting_hr_estimated)) {
+          const restingHr = p.restingHeartRate ?? deriveRestingHrFromSamples(p.timeOffsetHeartRateSamples)
           if (restingHr && restingHr > 0) {
             seenHRDates.add(date)
-            heartRate.push({ date, resting_hr: restingHr })
+            const existing = heartRate.findIndex(hr => hr.date === date)
+            const reading = { date,resting_hr:restingHr,resting_hr_estimated:p.restingHeartRate == null }
+            if (existing < 0) heartRate.push(reading)
+            else heartRate[existing] = reading
           }
         }
         break
@@ -308,14 +318,18 @@ export async function getWebhookHealthData(
         const maxHr = hrSummary?.maxValue
         const avgHr = hrSummary?.avgValue
 
-        if (restingHr && restingHr > 0 && !seenHRDates.has(date)) {
+        if (restingHr && restingHr > 0 && (!seenHRDates.has(date) || (snapshot.restingHeartRate != null && heartRate.find(hr => hr.date === date)?.resting_hr_estimated))) {
           seenHRDates.add(date)
-          heartRate.push({
+          const reading = {
             date,
             resting_hr: restingHr,
+            resting_hr_estimated: snapshot.restingHeartRate == null,
             max_hr: maxHr,
             avg_hr: avgHr,
-          })
+          }
+          const existing = heartRate.findIndex(hr => hr.date === date)
+          if (existing < 0) heartRate.push(reading)
+          else heartRate[existing] = reading
         }
 
         // Body battery — both legacy (top-level fields) and current
@@ -325,13 +339,12 @@ export async function getWebhookHealthData(
         const bbLow = snapshot.bodyBatteryLow ?? bbSummary?.minValue
         const bbAvg = snapshot.bodyBatteryAverage ?? bbSummary?.avgValue
 
-        if ((bbHigh || bbLow || bbAvg) && !seenDailyDates.has(date)) {
+        if (bbHigh != null || bbLow != null || bbAvg != null) {
           // Build a partial dailySummary so the analyzer can read body battery.
           // If a daily_summary already exists for this date, mergeByDate
           // (called from mergeWithWebhookData) keeps both sources in sync.
           dailySummaries.push({
             date,
-            steps: 0,
             body_battery_high: bbHigh,
             body_battery_low: bbLow,
             body_battery_charged: snapshot.bodyBatteryCharged,
@@ -360,16 +373,21 @@ export async function getWebhookHealthData(
       case 'stress': {
         // Body battery is only delivered as part of the stress payload.
         const bb = readBodyBatteryFromStress(p as StressWebhookPayload)
+        const stressReadings = Object.values((p as StressWebhookPayload).timeOffsetStressLevelValues || {}).filter(value => value >= 0 && value <= 100)
+        const stressLevel = stressReadings.length ? Math.round(stressReadings.reduce((sum,value) => sum + value,0) / stressReadings.length) : undefined
         if (bb && !seenStressDates.has(bb.date)) {
           seenStressDates.add(bb.date)
           dailySummaries.push({
             date: bb.date,
-            steps: 0,
             body_battery_high: bb.high,
             body_battery_low: bb.low,
             body_battery_charged: bb.charged,
             body_battery_drained: bb.drained,
+            stress_level: stressLevel,
           })
+        } else if (p.calendarDate && stressLevel != null && !seenStressDates.has(p.calendarDate)) {
+          seenStressDates.add(p.calendarDate)
+          dailySummaries.push({ date:p.calendarDate,stress_level:stressLevel })
         }
         break
       }
@@ -377,7 +395,6 @@ export async function getWebhookHealthData(
   }
 
   log('info', 'Webhook health data loaded', {
-    userId,
     sleepDays: sleep.length,
     dailySummaryDays: dailySummaries.length,
     heartRateDays: heartRate.length,
@@ -385,7 +402,7 @@ export async function getWebhookHealthData(
     activities: activities.length,
   })
 
-  return { sleep, dailySummaries, heartRate, vo2max, activities }
+  return { sleep,dailySummaries:mergeDailySummaries([],dailySummaries.slice().reverse()),heartRate,vo2max,activities }
 }
 
 /**
@@ -472,12 +489,17 @@ export function mergeWithWebhookData(
     activities?: Activity[]
   },
 ): AllPlatformData {
+  const heartRate = mergeByDate(pullData.heartRate,webhookData.heartRate)
+  for (const measured of pullData.heartRate.filter(hr => !hr.resting_hr_estimated)) {
+    const index = heartRate.findIndex(hr => hr.date === measured.date && hr.resting_hr_estimated)
+    if (index >= 0) heartRate[index] = measured
+  }
   return {
     ...pullData,
     activities: mergeActivitiesById(pullData.activities, webhookData.activities ?? []),
     sleep: mergeByDate(pullData.sleep, webhookData.sleep),
     dailySummaries: mergeDailySummaries(pullData.dailySummaries, webhookData.dailySummaries),
-    heartRate: mergeByDate(pullData.heartRate, webhookData.heartRate),
+    heartRate,
     vo2max: mergeByDate(pullData.vo2max ?? [], webhookData.vo2max ?? []),
   }
 }

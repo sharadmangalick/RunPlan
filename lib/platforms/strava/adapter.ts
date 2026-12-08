@@ -28,7 +28,7 @@ import {
   StravaActivity,
   exchangeCodeForTokens,
   refreshAccessToken,
-  createStravaClient,
+  StravaClient,
   getStravaAuthUrl,
 } from './client'
 
@@ -113,7 +113,7 @@ export class StravaAdapter implements FitnessPlatform {
 
     return {
       id: raw.id.toString(),
-      date: new Date(raw.start_date_local),
+      date: new Date(raw.start_date),
       type: normalizeActivityType(raw.type),
       name: raw.name || 'Activity',
       distance_miles: Math.round(distanceMiles * 100) / 100,
@@ -135,15 +135,9 @@ export class StravaAdapter implements FitnessPlatform {
   async getActivities(tokens: PlatformTokens, days: number): Promise<Activity[]> {
     const stravaTokens = tokens as StravaTokens
 
-    try {
-      const { client, tokens: refreshedTokens } = await createStravaClient(stravaTokens)
-      const rawActivities = await client.fetchActivitiesForDays(days)
-
-      return rawActivities.map((raw) => this.normalizeActivity(raw))
-    } catch (error) {
-      console.error('Error fetching Strava activities:', error)
-      return []
-    }
+    if (!this.isTokenValid(stravaTokens)) throw new Error('Strava tokens must be refreshed and persisted before reading activities')
+    const rawActivities = await new StravaClient(stravaTokens.access_token).fetchActivitiesForDays(days)
+    return rawActivities.map((raw) => this.normalizeActivity(raw))
   }
 
   /**
@@ -163,6 +157,10 @@ export class StravaAdapter implements FitnessPlatform {
    */
   async getHeartRateData(tokens: PlatformTokens, days: number): Promise<HeartRateData[]> {
     const activities = await this.getActivities(tokens, days)
+    return this.heartRateFromActivities(activities)
+  }
+
+  private heartRateFromActivities(activities: Activity[]): HeartRateData[] {
 
     // Group activities by date and extract HR
     const hrByDate = new Map<string, { avgHr: number[]; maxHr: number[] }>()
@@ -202,33 +200,24 @@ export class StravaAdapter implements FitnessPlatform {
    */
   async getDailySummary(tokens: PlatformTokens, days: number): Promise<DailySummary[]> {
     const activities = await this.getActivities(tokens, days)
+    return this.summariesFromActivities(activities)
+  }
+
+  private summariesFromActivities(activities: Activity[]): DailySummary[] {
 
     // Group activities by date
     const summaryByDate = new Map<string, DailySummary>()
 
-    for (let i = 0; i < days; i++) {
-      const date = new Date()
-      date.setDate(date.getDate() - i)
-      const dateStr = date.toISOString().split('T')[0]
-
-      summaryByDate.set(dateStr, {
-        date: dateStr,
-        steps: 0, // Strava doesn't track steps
-        total_distance_miles: 0,
-        active_calories: 0,
-        active_minutes: 0,
-      })
-    }
-
     // Aggregate activity data by date
     for (const activity of activities) {
       const dateStr = activity.date.toISOString().split('T')[0]
-      const existing = summaryByDate.get(dateStr)
+      const existing: DailySummary = summaryByDate.get(dateStr) || { date: dateStr }
 
       if (existing) {
         existing.total_distance_miles = (existing.total_distance_miles || 0) + activity.distance_miles
         existing.active_calories = (existing.active_calories || 0) + (activity.calories || 0)
         existing.active_minutes = (existing.active_minutes || 0) + activity.duration_minutes
+        summaryByDate.set(dateStr, existing)
       }
     }
 
@@ -239,11 +228,9 @@ export class StravaAdapter implements FitnessPlatform {
    * Fetch all available data
    */
   async getAllData(tokens: PlatformTokens, days: number): Promise<AllPlatformData> {
-    const [activities, heartRate, dailySummaries] = await Promise.all([
-      this.getActivities(tokens, days),
-      this.getHeartRateData(tokens, days),
-      this.getDailySummary(tokens, days),
-    ])
+    const activities = await this.getActivities(tokens, days)
+    const heartRate = this.heartRateFromActivities(activities)
+    const dailySummaries = this.summariesFromActivities(activities)
 
     return {
       activities,

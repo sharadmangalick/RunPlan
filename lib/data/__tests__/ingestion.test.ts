@@ -1,21 +1,24 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
-import { ingestDailyMetrics } from '../ingestion'
+import { ingestDailyMetrics, assertIngestionSucceeded } from '../ingestion'
 import { dailyDataToCandidates } from '../normalizers'
 
-describe('daily metric corrections', () => {
-  it('replaces an earlier same-provider reading while retaining fields absent from the update', async () => {
-    const fetch = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify([{
-        id: 'day', date: '2026-12-07', resting_hr: 50, steps: 1000, total_sleep_seconds: 25200,
-        sources: [{ provider: 'garmin', synced_at: '2026-12-07T08:00:00Z' }],
-      }]), { status: 200 }))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }))
-    const db = createClient('https://example.supabase.co', 'test', { global: { fetch } })
-    const metrics = dailyDataToCandidates('garmin', [], [{ date: '2026-12-07', resting_hr: 52 }], [{ date: '2026-12-07', steps: 8000 }])
-    const result = await ingestDailyMetrics(db, 'user', 'garmin', metrics)
-    expect(result.errors).toEqual([])
-    const update = JSON.parse(fetch.mock.calls[1][1].body)
-    expect(update).toMatchObject({ resting_hr: 52, steps: 8000, total_sleep_seconds: 25200 })
+describe('transactional ingestion boundary', () => {
+  it('submits source corrections to the atomic transaction rather than skipping existing identities', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ action:'merged' }),{ status:200 }))
+    const db = createClient('https://example.supabase.co','test',{ global:{ fetch } })
+    const metrics = dailyDataToCandidates('garmin',[],[{ date:'2026-12-07',resting_hr:52 }],[{ date:'2026-12-07',steps:8000,stress_level:0 }])
+    const result = await ingestDailyMetrics(db,'user','garmin',metrics)
+    expect(result).toMatchObject({ merged:1,errors:[] })
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(String(fetch.mock.calls[0][0])).toContain('/rpc/upsert_fitness_source')
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ p_user_id:'user',p_provider:'garmin',p_kind:'daily',p_source_id:'2026-12-07',p_data:{ resting_hr:52,steps:8000,stress_level:0 } })
+  })
+  it('surfaces transaction failures to upload callers', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ message:'write failed' }),{ status:400 }))
+    const db = createClient('https://example.supabase.co','test',{ global:{ fetch } })
+    const result = await ingestDailyMetrics(db,'user','garmin',dailyDataToCandidates('garmin',[],[],[{ date:'2026-12-07',steps:0 }]))
+    expect(result.errors[0]).toContain('write failed')
+    expect(() => assertIngestionSucceeded(result)).toThrow('write failed')
   })
 })

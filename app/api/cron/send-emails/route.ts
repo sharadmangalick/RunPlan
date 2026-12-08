@@ -1,22 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase-server'
-import { decryptTokens } from '@/lib/encryption'
-import { getGarminSyncData } from '@/lib/platforms/garmin/sync'
-import { StravaAdapter } from '@/lib/platforms/strava/adapter'
-import { analyzeTrainingData } from '@/lib/training/analyzer'
-import { generateTrainingPlan } from '@/lib/training/planner'
-import { computeAdaptations } from '@/lib/training/adaptations'
 import { generateEmailHtml, generateEmailSubject } from '@/lib/training/emailer'
 import { isDataStale, generateResyncEmailHtml, generateResyncEmailSubject } from '@/lib/training/resync-emailer'
 import { isRaceJustPassed, generatePostRaceEmailHtml, generatePostRaceEmailSubject } from '@/lib/emails/post-race'
 import { generateTrainingInsights } from '@/lib/training/insights'
 import { calculateUpdatedBaseline } from '@/lib/training/mileage-calculator'
-import { ingestPlatformData, getUnifiedPlatformData } from '@/lib/data'
+import { getCanonicalData } from '@/lib/data'
 import { Resend } from 'resend'
-import type { StravaTokens, AllPlatformData } from '@/lib/platforms/interface'
 import type { TrainingConfig, UserProfile, PlatformConnection } from '@/lib/database.types'
 import type { DistanceUnit } from '@/lib/platforms/interface'
-import { RACE_DISTANCES, RACE_NAMES } from '@/lib/training/constants'
+import { RACE_NAMES } from '@/lib/training/constants'
+import { getTrainingContext } from '@/lib/training/context'
+import { syncUserFitnessData } from '@/lib/data/sync'
+import { isEmailDue, addCalendarDays, DEFAULT_TIME_ZONE } from '@/lib/dates'
+
+export const maxDuration = 300
 
 // Lazy initialize Resend to avoid build-time errors
 let resend: Resend | null = null
@@ -73,24 +71,23 @@ export async function POST(request: NextRequest) {
       .from('training_configs')
       .select(`
         *,
-        user_profiles!inner(id, email, name, preferred_platform, distance_unit)
+        user_profiles!inner(id, email, name, preferred_platform, distance_unit, timezone)
       `)
       .eq('email_enabled', true)
 
     if (specificUserId && specificUserId !== '__all__') {
       configQuery = configQuery.eq('user_id', specificUserId)
-    } else if (!specificUserId) {
-      configQuery = configQuery.eq('email_day', currentDay)
     }
     // If specificUserId === '__all__', no day filter is applied
 
-    const { data: configsWithProfiles, error: configError } = await configQuery as { data: any[] | null; error: any }
+    const { data: queriedConfigs, error: configError } = await configQuery as { data: any[] | null; error: any }
 
     if (configError) {
       console.error('Config query error:', configError)
       return NextResponse.json({ error: `Database error: ${configError.message}` }, { status: 500 })
     }
 
+    const configsWithProfiles = queriedConfigs?.filter(config => specificUserId || isEmailDue(config.email_day,config.email_time,config.user_profiles.timezone || DEFAULT_TIME_ZONE))
     if (!configsWithProfiles || configsWithProfiles.length === 0) {
       return NextResponse.json({
         message: 'No users to email',
@@ -178,48 +175,14 @@ export async function POST(request: NextRequest) {
         }
 
         // Fetch and ingest data from ALL active connections into canonical store
-        const activeConnections = connections.filter(c => c.status === 'active')
-        const syncErrors: string[] = []
-        console.log(`Fetching data from ${activeConnections.length} connection(s): ${activeConnections.map(c => c.platform).join(', ')}`)
-
-        for (const conn of activeConnections) {
-          try {
-            let connData: AllPlatformData
-
-            if (conn.platform === 'garmin') {
-              connData = await getGarminSyncData(supabase, profile.id, conn)
-            } else if (conn.platform === 'strava') {
-              const tokens = decryptTokens<StravaTokens>(conn.tokens_encrypted, conn.iv)
-              const adapter = new StravaAdapter()
-              connData = await adapter.getAllData(tokens, 30)
-            } else {
-              // apple_health or future providers — data already in canonical store via push
-              continue
-            }
-
-            // Ingest into canonical store (deduplicates across providers)
-            await ingestPlatformData({
-              supabase,
-              userId: profile.id,
-              provider: conn.platform as 'garmin' | 'strava',
-              platformData: connData,
-            })
-          } catch (connErr) {
-            console.error(`Error fetching from ${conn.platform} for ${profile.email}:`, connErr)
-            syncErrors.push(`${conn.platform}: ${connErr instanceof Error ? connErr.message : String(connErr)}`)
-          }
-        }
-
-        if (syncErrors.length > 0) {
-          throw new Error(`Weekly email withheld because data sync failed: ${syncErrors.join('; ')}`)
-        }
+        await syncUserFitnessData(supabase,profile.id)
 
         // Read unified, deduplicated data from canonical store
-        const platformData = await getUnifiedPlatformData(supabase, profile.id, 30)
+        const platformData = await getCanonicalData(supabase, profile.id, 36,profile.timezone || DEFAULT_TIME_ZONE)
         console.log(`Unified platform data: ${platformData.activities.length} activities, ${platformData.sleep.length} sleep days, ${platformData.dailySummaries.length} daily summaries`)
 
         // Check if data is stale — send resync email instead of a plan
-        if (isDataStale(platformData.activities)) {
+        if (isDataStale(platformData)) {
           console.log(`Data is stale for ${profile.email} — sending resync email`)
           const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'
           // Determine which platforms are stale (user may have multiple connections)
@@ -299,7 +262,7 @@ export async function POST(request: NextRequest) {
         }
 
         // Calculate updated baseline from actual training history
-        const baselineUpdate = calculateUpdatedBaseline(platformData.activities, config.current_weekly_mileage)
+        const baselineUpdate = calculateUpdatedBaseline(platformData.activities, config.current_weekly_mileage,platformData.coverage)
         console.log(`Baseline update for ${profile.email}:`, {
           previous: baselineUpdate.previousBaseline,
           new: baselineUpdate.newBaseline,
@@ -315,8 +278,7 @@ export async function POST(request: NextRequest) {
             .eq('user_id', profile.id)
 
           if (updateError) {
-            console.error(`Failed to update baseline for ${profile.email}:`, updateError)
-            // Continue anyway - use new baseline for this plan generation
+            throw new Error(`Failed to persist updated training baseline: ${updateError.message}`)
           } else {
             console.log(`✓ Updated baseline: ${baselineUpdate.previousBaseline} → ${baselineUpdate.newBaseline} mi/week`)
           }
@@ -325,65 +287,29 @@ export async function POST(request: NextRequest) {
           config.current_weekly_mileage = baselineUpdate.newBaseline
         }
 
-        // Analyze data
-        const analysis = analyzeTrainingData(platformData)
+        const context = await getTrainingContext(supabase,profile.id)
+        const { analysis,plan,adaptations } = context
 
         // Get user's distance unit preference
         const distanceUnit = (profile as any).distance_unit as DistanceUnit || 'mi'
 
-        // Calculate phase for adaptations context
-        const weeksToRace = config.goal_date
-          ? Math.max(0, Math.floor((new Date(config.goal_date).getTime() - Date.now()) / (7 * 24 * 60 * 60 * 1000)))
-          : null
-        const taperWeeks = config.taper_weeks ?? 3
-        const phase = config.goal_category === 'race' && weeksToRace !== null
-          ? (weeksToRace > 12 ? 'base' : weeksToRace > 3 + taperWeeks ? 'build' : weeksToRace > taperWeeks ? 'peak' : weeksToRace > 0 ? 'taper' : 'race_week')
-          : config.goal_type === 'maintain_fitness' ? 'maintenance' : 'build'
-
-        // Parse goal pace for pace personalization
-        let goalPaceMinPerMile: number | null = null
-        if (config.goal_time_minutes) {
-          const dist = (config.goal_type === 'custom' || config.goal_type === 'ultra') && config.custom_distance_miles
-            ? config.custom_distance_miles
-            : RACE_DISTANCES[config.goal_type] || 26.2
-          goalPaceMinPerMile = config.goal_time_minutes / dist
-        }
-
-        // Compute adaptations
-        const adaptations = computeAdaptations(
-          analysis,
-          platformData,
-          phase,
-          goalPaceMinPerMile,
-          null,
-          config.preferred_long_run_day,
-          connection.platform as 'garmin' | 'strava'
-        )
-
-        // Generate training plan (with updated baseline and adaptations)
-        const plan = generateTrainingPlan(config, analysis, distanceUnit, adaptations)
-
         // Fetch prior week's plan for compliance insights
         let priorWeekPlan = null
-        try {
-          const lastMonday = new Date()
-          const dayOfWeek = lastMonday.getDay()
-          const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
-          lastMonday.setDate(lastMonday.getDate() + mondayOffset - 7)
-          const weekStartDate = lastMonday.toISOString().split('T')[0]
+        {
+          const weekStartDate = addCalendarDays(context.weekStart,-7)
 
-          const { data: planHistory } = await (supabase as any)
+          const { data: planHistory,error:historyError } = await (supabase as any)
             .from('plan_history')
             .select('plan_json')
             .eq('user_id', profile.id)
             .eq('week_start_date', weekStartDate)
-            .single()
+            .maybeSingle()
+
+          if (historyError) throw new Error(`Failed to load prior weekly plan: ${historyError.message}`)
 
           if (planHistory?.plan_json) {
             priorWeekPlan = planHistory.plan_json
           }
-        } catch {
-          // plan_history may not exist yet or no prior plan — that's fine
         }
 
         // Generate training insights
@@ -399,7 +325,7 @@ export async function POST(request: NextRequest) {
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'
         const goalsUrl = `${appUrl}/dashboard`
         const emailHtml = generateEmailHtml(profile, config, analysis, plan, platformData, goalsUrl, connection.platform as 'garmin' | 'strava', distanceUnit, adaptations.insights, trainingInsights)
-        const emailSubject = generateEmailSubject(config)
+        const emailSubject = generateEmailSubject(config,profile.timezone)
 
         // Send email via Resend
         // Note: Using Resend's test domain. For production, verify your own domain in Resend.

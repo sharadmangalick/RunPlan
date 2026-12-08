@@ -14,11 +14,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateMobileRequest, isAuthError } from '@/lib/mobile/auth'
 import { createAdminClient } from '@/lib/supabase-server'
-import { generateTrainingPlan } from '@/lib/training/planner'
-import { analyzeTrainingData } from '@/lib/training/analyzer'
+import { getTrainingContext } from '@/lib/training/context'
+import type { TrainingPlan } from '@/lib/training/planner'
+import { addCalendarDays } from '@/lib/dates'
 import { generateTrainingInsights, type TrainingInsight } from '@/lib/training/insights'
-import { getUnifiedPlatformData } from '@/lib/data'
-import type { TrainingConfig } from '@/lib/database.types'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Activity } from '@/lib/platforms/interface'
 
 function classifyWorkout(activity: Activity): string {
@@ -47,12 +47,13 @@ export async function GET(request: NextRequest) {
     const adminClient = createAdminClient()
 
     // Get training config
-    const { data: config } = await adminClient
+    const { data: config,error:configError } = await adminClient
       .from('training_configs')
       .select('*')
       .eq('user_id', auth.userId)
-      .single()
+      .maybeSingle()
 
+    if (configError) throw new Error(configError.message)
     if (!config) {
       return NextResponse.json({
         weekly_coach_note: {
@@ -66,18 +67,18 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    const trainingConfig = config as TrainingConfig
-    const platformData = await getUnifiedPlatformData(adminClient, auth.userId, 30)
-    const analysis = analyzeTrainingData(platformData)
-    const plan = generateTrainingPlan(trainingConfig, analysis, 'mi')
+    const { platformData,analysis,weekStart,profile } = await getTrainingContext(adminClient,auth.userId)
+    const db: SupabaseClient = adminClient
+    const { data:prior,error:priorError } = await db.from('plan_history').select('plan_json').eq('user_id',auth.userId).eq('week_start_date',addCalendarDays(weekStart,-7)).maybeSingle()
+    if (priorError) throw new Error(priorError.message)
 
     // Generate insights using existing engine
     const insights = generateTrainingInsights({
       platformData,
       analysis,
-      priorWeekPlan: plan,
+      priorWeekPlan: prior?.plan_json as TrainingPlan | null,
       platform: null,
-      unit: 'mi',
+      unit: profile.distance_unit || 'mi',
     })
     const status = determineWeekStatus(insights)
 
@@ -98,7 +99,7 @@ export async function GET(request: NextRequest) {
         title: `${latest.name || 'Run'} — ${classification} effort`,
         body: latest.avg_hr
           ? `Your average heart rate was ${latest.avg_hr} bpm over ${latest.duration_minutes.toFixed(0)} minutes. RunPlan classified this as ${classification} effort.`
-          : `You ran ${latest.distance_miles.toFixed(1)} miles in ${latest.duration_minutes.toFixed(0)} minutes. Nice work.`,
+          : `You completed ${latest.duration_minutes.toFixed(0)} minutes of ${latest.type} activity.`,
         classification,
       }
     }

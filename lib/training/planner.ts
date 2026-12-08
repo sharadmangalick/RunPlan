@@ -19,6 +19,7 @@ import { generateTaperPlan } from './plans/taper'
 import { generateRaceWeekPlan } from './plans/race-week'
 import { generateFrequencyAwarePlan } from './plans/frequency-aware'
 import { RACE_DISTANCES, PHASE_MULTIPLIERS, INTENSITY_MULTIPLIERS, LONG_RUN_PCT, RACE_NAMES } from './constants'
+import { localDate, calendarWeekStart } from '@/lib/dates'
 
 export interface WeekProjection {
   weekNumber: number
@@ -67,9 +68,9 @@ export function getTrainingPhase(weeksUntilRace: number | null, taperWeeks: numb
 /**
  * Calculate weeks until race
  */
-function calculateWeeksUntilRace(goalDate: string | null): number | null {
+function calculateWeeksUntilRace(goalDate: string | null, todayDate = localDate(new Date())): number | null {
   if (!goalDate) return null
-  const today = new Date()
+  const today = new Date(`${todayDate}T00:00:00Z`)
   const race = new Date(goalDate)
   const diffTime = race.getTime() - today.getTime()
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
@@ -165,9 +166,10 @@ export function generateTrainingPlan(
   config: TrainingConfig,
   analysis: AnalysisResults,
   distanceUnit: DistanceUnit = 'mi',
-  adaptations?: AdaptationResult
+  adaptations?: AdaptationResult,
+  calendar: { today:string; weekStart:string } = { today:localDate(new Date()),weekStart:calendarWeekStart(localDate(new Date())) },
 ): TrainingPlan {
-  const weeksToRace = calculateWeeksUntilRace(config.goal_date)
+  const weeksToRace = calculateWeeksUntilRace(config.goal_date,calendar.today)
   const taperWeeks = config.taper_weeks ?? 3
   const phase = config.goal_category === 'race'
     ? getTrainingPhase(weeksToRace, taperWeeks)
@@ -203,7 +205,7 @@ export function generateTrainingPlan(
 
   // Dynamic run count variation
   const baselineRuns = config.runs_per_week ?? 4
-  const runVariation = calculateRunCountVariation(baselineRuns, phase, weeksToRace, recoveryAdjustment)
+  const runVariation = calculateRunCountVariation(baselineRuns, phase, weeksToRace, recoveryAdjustment,calendar.weekStart)
   const effectiveRunsPerWeek = runVariation.adjustedRunsPerWeek
 
   // Adjust weekly miles ±5% to match the run count change (kept small for stability)

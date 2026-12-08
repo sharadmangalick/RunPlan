@@ -1,122 +1,44 @@
-/**
- * GET /api/mobile/progress/summary
- *
- * Returns progress stats: current week mileage, runs completed, streak, trend.
- *
- * Response:
- * {
- *   "current_week_miles": 8.2,
- *   "runs_completed": 2,
- *   "planned_runs": 3,
- *   "consistency_streak": 4,
- *   "weekly_trend": [{ "week_start": "2026-05-04", "miles": 13.2 }]
- * }
- */
-
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateMobileRequest, isAuthError } from '@/lib/mobile/auth'
 import { createAdminClient } from '@/lib/supabase-server'
-
-const METERS_TO_MILES = 0.000621371
-
-function getWeekStart(date: Date = new Date()): Date {
-  const d = new Date(date)
-  const day = d.getDay()
-  d.setDate(d.getDate() - day)
-  d.setHours(0, 0, 0, 0)
-  return d
-}
-
-function formatDate(date: Date): string {
-  return date.toISOString().split('T')[0]
-}
+import { getCanonicalData } from '@/lib/data'
+import { getTrainingContext, MissingTrainingConfigError } from '@/lib/training/context'
+import { addCalendarDays, calendarWeekStart, localDate, DEFAULT_TIME_ZONE } from '@/lib/dates'
 
 export async function GET(request: NextRequest) {
   const auth = await authenticateMobileRequest(request)
   if (isAuthError(auth)) return auth
-
   try {
-    const adminClient = createAdminClient()
-
-    // Get last 6 weeks of running workouts
-    const since = new Date()
-    since.setDate(since.getDate() - 42) // 6 weeks
-
-    const { data: workouts } = await (adminClient as any)
-      .from('apple_health_workouts')
-      .select('*')
-      .eq('user_id', auth.userId)
-      .eq('sport_type', 'running')
-      .gte('start_time', since.toISOString())
-      .order('start_time', { ascending: true })
-
-    const runs = workouts || []
-
-    // Get training config for planned runs
-    const { data: config } = await adminClient
-      .from('training_configs')
-      .select('runs_per_week')
-      .eq('user_id', auth.userId)
-      .single()
-
-    const plannedRuns = (config as any)?.runs_per_week || 3
-
-    // Calculate current week stats
-    const currentWeekStart = getWeekStart()
-    const currentWeekRuns = runs.filter((w: any) =>
-      new Date(w.start_time) >= currentWeekStart
-    )
-    const currentWeekMiles = currentWeekRuns.reduce(
-      (sum: number, w: any) => sum + (w.distance_meters || 0) * METERS_TO_MILES, 0
-    )
-
-    // Build weekly trend (last 4-6 weeks)
-    const weeklyTrend: { week_start: string; miles: number }[] = []
-    for (let weeksAgo = 5; weeksAgo >= 0; weeksAgo--) {
-      const weekStart = new Date(currentWeekStart)
-      weekStart.setDate(weekStart.getDate() - weeksAgo * 7)
-      const weekEnd = new Date(weekStart)
-      weekEnd.setDate(weekEnd.getDate() + 7)
-
-      const weekRuns = runs.filter((w: any) => {
-        const t = new Date(w.start_time)
-        return t >= weekStart && t < weekEnd
-      })
-
-      const miles = weekRuns.reduce(
-        (sum: number, w: any) => sum + (w.distance_meters || 0) * METERS_TO_MILES, 0
-      )
-
-      if (miles > 0 || weeksAgo <= 3) {
-        weeklyTrend.push({
-          week_start: formatDate(weekStart),
-          miles: Math.round(miles * 10) / 10,
-        })
-      }
-    }
-
-    // Calculate consistency streak (consecutive weeks with >= 1 run)
+    const supabase = createAdminClient()
+    const { data:profile,error } = await supabase.from('user_profiles').select('timezone').eq('id',auth.userId).single()
+    if (error) throw new Error(error.message)
+    const timeZone = (profile as { timezone:string }).timezone || DEFAULT_TIME_ZONE
+    const data = await getCanonicalData(supabase,auth.userId,43,timeZone)
+    const monday = calendarWeekStart(localDate(new Date(),timeZone))
+    const runs = data.activities.filter(a => a.type === 'run')
+    let plannedRuns = 0
+    try {
+      const { plan } = await getTrainingContext(supabase,auth.userId,{ upcomingOnSunday:false })
+      plannedRuns = plan.daily_plan.filter(day => day.workout_type !== 'rest').length
+    } catch (failure) { if (!(failure instanceof MissingTrainingConfigError)) throw failure }
+    const covered = new Set(data.coverage?.completeDates || [])
+    const weeklyTrend = Array.from({ length:6 },(_,i) => {
+      const start = addCalendarDays(monday,(i - 5) * 7)
+      const weekRuns = runs.filter(a => calendarWeekStart(localDate(a.date,timeZone)) === start)
+      return { week_start:start,miles:Math.round(weekRuns.reduce((sum,a) => sum + a.distance_miles,0) * 10) / 10,
+        runs:weekRuns.length,coverage_complete:Array.from({ length:7 },(_,day) => addCalendarDays(start,day)).every(date => covered.has(date)) }
+    })
     let streak = 0
     for (let i = weeklyTrend.length - 1; i >= 0; i--) {
-      if (weeklyTrend[i].miles > 0) {
-        streak++
-      } else {
-        break
-      }
+      if (i === weeklyTrend.length - 1 && weeklyTrend[i].runs === 0) continue
+      if (!weeklyTrend[i].runs) break
+      streak++
     }
-
-    return NextResponse.json({
-      current_week_miles: Math.round(currentWeekMiles * 10) / 10,
-      runs_completed: currentWeekRuns.length,
-      planned_runs: plannedRuns,
-      consistency_streak: streak,
-      weekly_trend: weeklyTrend,
-    })
+    const current = weeklyTrend[weeklyTrend.length - 1]
+    return NextResponse.json({ current_week_miles:current.miles,runs_completed:current.runs,planned_runs:plannedRuns,consistency_streak:streak,
+      weekly_trend:weeklyTrend.map(({ runs:_runs,...week }) => week) })
   } catch (error) {
-    console.error('Mobile /progress/summary error:', error)
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    )
+    console.error('Mobile progress read failed',error)
+    return NextResponse.json({ error:'Failed to read canonical progress' },{ status:500 })
   }
 }
