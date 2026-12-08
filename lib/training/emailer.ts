@@ -147,7 +147,7 @@ export function generateEmailHtml(
           </tr>
 
           <!-- Recovery Status Banner -->
-          ${generateFreshnessHtml(dataFreshness || (platformData ? describeDataFreshness(platformData) : null))}
+          ${generateFreshnessHtml(dataFreshness || (platformData ? describeDataFreshness(platformData) : null),user.timezone || undefined)}
           <tr>
             <td style="padding: 0;">
               <table width="100%" cellpadding="0" cellspacing="0" style="background-color: ${recoveryStatus.color}15; border-left: 4px solid ${recoveryStatus.color};">

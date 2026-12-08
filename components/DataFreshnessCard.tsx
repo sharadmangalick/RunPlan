@@ -2,7 +2,7 @@ import type { DataFreshness } from '@/lib/data/freshness'
 import { datasetSyncDescription } from '@/lib/data/freshness'
 
 export default function DataFreshnessCard({ data }:{ data?:DataFreshness }) {
-  return <section className="card p-5 mb-4" aria-label="Data behind your plan">
+  return <section id="data-freshness" className="card p-5 mb-4" aria-label="Data behind your plan">
     <h3 className="font-semibold text-gray-900">Data behind your plan</h3>
     <p className="text-sm text-gray-700 mt-2">{data?.message || 'Freshness is unavailable. Refresh before relying on this plan as a current recovery assessment.'}</p>
     {data && <>
