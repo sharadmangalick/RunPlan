@@ -14,6 +14,11 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-07T16:
 afterEach(() => { vi.useRealTimers() })
 
 describe('honest health freshness', () => {
+  it('does not treat activity-only heart rate as a resting measurement or recovery input',() => {
+    const data = empty()
+    data.heartRate = [{ date:'2026-12-07',avg_hr:140,max_hr:165 }]
+    expect(analyzeTrainingData(data).resting_hr).toMatchObject({ available:false,freshness:'missing' })
+  })
   it('includes measured zeros without inventing steps for body-battery-only readings', () => {
     const data = empty()
     data.dailySummaries = [{ date:'2026-12-06',steps:0,stress_level:0 },{ date:'2026-12-07',body_battery_high:80 }]

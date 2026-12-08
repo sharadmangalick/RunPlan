@@ -97,7 +97,7 @@ export function dailyDataToCandidates(
       active_calories: d?.active_calories ?? null,
       total_calories: d?.total_calories ?? null,
       resting_hr: integerMetric(h?.resting_hr),
-      ...(h ? { resting_hr_estimated: h.resting_hr_estimated ?? false } : {}),
+      ...(h?.resting_hr != null ? { resting_hr_estimated: h.resting_hr_estimated ?? false } : {}),
       avg_hr: integerMetric(h?.avg_hr),
       max_hr: integerMetric(h?.max_hr),
       hrv: null,  // Not in current AllPlatformData; Apple Health will provide this

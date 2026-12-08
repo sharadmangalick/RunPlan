@@ -14,6 +14,7 @@ import type {
   AllPlatformData,
 } from '../platforms/interface'
 import { addCalendarDays, localDate, DEFAULT_TIME_ZONE } from '@/lib/dates'
+import { hasRestingHeartRate } from '../platforms/interface'
 
 // Analysis result types
 export interface MetricAnalysis {
@@ -190,9 +191,9 @@ export class TrainingAnalyzer {
     const rpe = this.analyzeRPE()
     const day_of_week = this.analyzeDayOfWeek()
 
-    this.annotateFreshness(resting_hr, this.data.heartRate.filter(d => d.resting_hr > 0 && !d.resting_hr_estimated))
+    this.annotateFreshness(resting_hr, this.data.heartRate.filter(hasRestingHeartRate).filter(d => !d.resting_hr_estimated))
     if (!resting_hr.sample_count) {
-      const estimates = this.data.heartRate.filter(d => d.resting_hr > 0 && d.resting_hr_estimated)
+      const estimates = this.data.heartRate.filter(hasRestingHeartRate).filter(d => d.resting_hr_estimated)
       this.annotateFreshness(resting_hr, estimates)
       if (estimates.length) {
         resting_hr.estimated = true
@@ -266,7 +267,7 @@ export class TrainingAnalyzer {
 
   private analyzeRestingHR(): RestingHRAnalysis {
     const rhrValues = this.data.heartRate
-      .filter(hr => hr.resting_hr > 0 && !hr.resting_hr_estimated)
+      .filter(hasRestingHeartRate).filter(hr => !hr.resting_hr_estimated)
       .map(hr => hr.resting_hr)
 
     if (rhrValues.length === 0) {
@@ -276,7 +277,7 @@ export class TrainingAnalyzer {
     // Calculate baseline (first 14 days) vs recent (last 14 days)
     const first14 = rhrValues.slice(0, Math.min(14, rhrValues.length))
     const cutoff = addCalendarDays(localDate(new Date(),this.data.coverage?.timeZone),-6)
-    const recentValues = this.data.heartRate.filter(hr => hr.date >= cutoff && hr.resting_hr > 0 && !hr.resting_hr_estimated).map(hr => hr.resting_hr)
+    const recentValues = this.data.heartRate.filter(hasRestingHeartRate).filter(hr => hr.date >= cutoff && !hr.resting_hr_estimated).map(hr => hr.resting_hr)
     const last14 = recentValues.length ? recentValues : rhrValues.slice(-Math.min(14, rhrValues.length))
 
     const baseline = mean(first14)

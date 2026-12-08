@@ -36,6 +36,7 @@ beforeAll(async () => {
   await db.exec(migration('20261208060000_unavailable_stress_samples.sql'))
   await db.exec(migration('20261208070000_bounded_garmin_queue.sql'))
   await db.exec(migration('20261208080000_targeted_stress_classification.sql'))
+  await db.exec(migration('20261208090000_strava_sync_health.sql'))
 }, 30000)
 beforeEach(async () => {
   await db.exec('DELETE FROM public.garmin_webhook_deliveries; DELETE FROM auth.users; DELETE FROM public.fitness_data_state; DELETE FROM public.generated_plans;')
@@ -44,6 +45,41 @@ beforeEach(async () => {
 afterAll(async () => { await db?.close() })
 
 describe('transactional canonical sources', () => {
+  it('replaces stale Strava-only daily values without erasing measured Garmin wellness',async () => {
+    await ingest('strava','2026-12-07',{ date:'2026-12-07',active_calories:0,resting_hr:0,avg_hr:140 },'daily')
+    await ingest('garmin','2026-12-07',{ date:'2026-12-07',resting_hr:52,steps:100 },'daily')
+    const connection = (await db.query<{ id:string }>("INSERT INTO platform_connections(user_id,platform) VALUES ($1,'strava') RETURNING id",[uid])).rows[0].id
+    const claim = (await db.query<{ owner:string }>('SELECT begin_strava_sync($1,false) AS owner',[connection])).rows[0].owner
+    const records = [{ kind:'daily',source_id:'2026-12-07',data:{ date:'2026-12-07',avg_hr:145,active_calories:null,resting_hr:null } }]
+    await db.query('SELECT complete_strava_sync($1,$2,$3::jsonb,$4::date[])',[connection,claim,JSON.stringify(records),['2026-12-07']])
+    expect((await db.query('SELECT resting_hr,steps,active_calories,avg_hr FROM canonical_daily_metrics')).rows).toEqual([{ resting_hr:52,steps:100,active_calories:null,avg_hr:145 }])
+  })
+  it('records a successful empty Strava fetch as coverage, invalidates the plan and fences concurrent attempts',async () => {
+    const connection = (await db.query<{ id:string }>("INSERT INTO platform_connections(user_id,platform) VALUES ($1,'strava') RETURNING id",[uid])).rows[0].id
+    const claim = (await db.query<{ owner:string }>('SELECT begin_strava_sync($1,false) AS owner',[connection])).rows[0].owner
+    expect((await db.query('SELECT begin_strava_sync($1,true) AS owner',[connection])).rows).toEqual([{ owner:null }])
+    await expect(db.query('SELECT complete_strava_sync($1,NULL,$2::jsonb,$3::date[])',[connection,'[]',['2026-12-07']])).rejects.toThrow('lease expired')
+    const revision = (await db.query<{ revision:number }>('SELECT revision FROM fitness_data_state WHERE user_id = $1',[uid])).rows[0].revision
+    await db.query('SELECT complete_strava_sync($1,$2,$3::jsonb,$4::date[])',[connection,claim,'[]',['2026-12-07']])
+    expect((await db.query('SELECT provider,date::text FROM fitness_sync_coverage')).rows).toEqual([{ provider:'strava',date:'2026-12-07' }])
+    expect((await db.query<{ revision:number }>('SELECT revision FROM fitness_data_state WHERE user_id = $1',[uid])).rows[0].revision).not.toBe(revision)
+    expect((await db.query('SELECT begin_strava_sync($1,false) AS owner',[connection])).rows).toEqual([{ owner:null }])
+    const health = (await db.query<{ data:{ sources:Array<{ last_sync_success_at:string; last_activity_at:null }> } }>('SELECT fitness_ingestion_health() AS data')).rows[0].data
+    expect(health.sources[0]).toMatchObject({ last_activity_at:null })
+    expect(health.sources[0].last_sync_success_at).toBeTruthy()
+    await expect(db.query('SELECT fail_strava_sync($1,$2,$3)',[connection,claim,'authorization'])).rejects.toThrow('lease expired')
+  })
+  it('rolls back a failed Strava snapshot without claiming coverage or successful sync',async () => {
+    const connection = (await db.query<{ id:string }>("INSERT INTO platform_connections(user_id,platform) VALUES ($1,'strava') RETURNING id",[uid])).rows[0].id
+    const claim = (await db.query<{ owner:string }>('SELECT begin_strava_sync($1,false) AS owner',[connection])).rows[0].owner
+    const records = [{ kind:'daily',source_id:'2026-12-06',data:{ date:'2026-12-06',steps:10 } },{ kind:'daily',source_id:'2026-12-07',data:{ date:'2026-12-07',steps:-1 } }]
+    await expect(db.query('SELECT complete_strava_sync($1,$2,$3::jsonb,$4::date[])',[connection,claim,JSON.stringify(records),['2026-12-07']])).rejects.toThrow()
+    expect((await db.query('SELECT * FROM fitness_source_records')).rows).toEqual([])
+    expect((await db.query('SELECT * FROM fitness_sync_coverage')).rows).toEqual([])
+    await db.query('SELECT fail_strava_sync($1,$2,$3)',[connection,claim,'invalid_data'])
+    expect((await db.query('SELECT last_success_at,last_error_code FROM fitness_provider_syncs')).rows).toEqual([{ last_success_at:null,last_error_code:'invalid_data' }])
+    expect((await db.query('SELECT begin_strava_sync($1,false) AS owner',[connection])).rows).toEqual([{ owner:null }])
+  })
   it('ignores unavailable stress samples but retains malformed readings or real zero measurements',async () => {
     await db.query("INSERT INTO platform_connections(user_id,garmin_user_id) VALUES ($1,'known')",[uid])
     await db.exec(`INSERT INTO garmin_webhook_deliveries(garmin_user_id,webhook_type,payload) VALUES
@@ -91,6 +127,8 @@ describe('transactional canonical sources', () => {
     try {
       await expect(db.query('SELECT classify_garmin_backlog(1)')).rejects.toThrow('permission denied')
       await expect(db.query('SELECT fitness_ingestion_health()')).rejects.toThrow('permission denied')
+      await expect(db.query('SELECT * FROM fitness_provider_syncs')).rejects.toThrow('permission denied')
+      await expect(db.query('SELECT begin_strava_sync($1,false)',[uid])).rejects.toThrow('permission denied')
     } finally { await db.exec('RESET ROLE') }
   })
   it('can persist Garmin deregistration against the migrated connection constraint', async () => {

@@ -488,6 +488,45 @@ export type Database = {
         }
         Relationships: []
       }
+      fitness_provider_syncs: {
+        Row: {
+          attempt_id: string
+          connection_id: string
+          last_attempt_at: string
+          last_error_code: string | null
+          last_success_at: string | null
+          lease_until: string | null
+          next_attempt_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          connection_id: string
+          last_attempt_at: string
+          last_error_code?: string | null
+          last_success_at?: string | null
+          lease_until?: string | null
+          next_attempt_at: string
+        }
+        Update: {
+          attempt_id?: string
+          connection_id?: string
+          last_attempt_at?: string
+          last_error_code?: string | null
+          last_success_at?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fitness_provider_syncs_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: true
+            referencedRelation: "platform_connections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fitness_source_records: {
         Row: {
           canonical_activity_id: string | null
@@ -1036,6 +1075,10 @@ export type Database = {
         Args: { p_key: string; p_owner: string; p_seconds?: number }
         Returns: boolean
       }
+      begin_strava_sync: {
+        Args: { p_connection_id: string; p_force?: boolean }
+        Returns: string
+      }
       classify_garmin_backlog: { Args: { p_limit?: number }; Returns: Json }
       classify_garmin_backlog_records: {
         Args: { p_limit?: number }
@@ -1045,7 +1088,29 @@ export type Database = {
         Args: { p_delivery_id: string; p_owner: string; p_provider_id: string }
         Returns: undefined
       }
+      complete_strava_sync: {
+        Args: {
+          p_attempt_id: string
+          p_complete_dates: string[]
+          p_connection_id: string
+          p_records: Json
+        }
+        Returns: undefined
+      }
+      fail_strava_sync: {
+        Args: {
+          p_attempt_id: string
+          p_connection_id: string
+          p_error_code: string
+          p_retry_after_seconds?: number
+        }
+        Returns: undefined
+      }
       fitness_ingestion_health: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      fitness_ingestion_health_without_strava_sync: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }

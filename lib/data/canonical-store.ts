@@ -103,11 +103,10 @@ export async function getCanonicalData(
       })
     }
 
-    // Heart rate data (only include if we have resting HR)
-    if (row.resting_hr) {
+    if (row.resting_hr || row.avg_hr || row.max_hr) {
       heartRate.push({
         date: row.date,
-        resting_hr: row.resting_hr,
+        resting_hr: row.resting_hr || undefined,
         resting_hr_estimated: row.field_provenance?.resting_hr?.estimated === true || row.field_provenance?.resting_hr?.provider === 'legacy',
         max_hr: row.max_hr || undefined,
         avg_hr: row.avg_hr || undefined,
