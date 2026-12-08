@@ -7,7 +7,7 @@ import { DEFAULT_TIME_ZONE } from '@/lib/dates'
 export const maxDuration = 300
 
 export async function GET() {
-  const { data:{ user },error } = await createServerClient().auth.getUser()
+  const { data:{ user },error } = await (await createServerClient()).auth.getUser()
   if (error || !user) return NextResponse.json({ mileage:null,confidence:null,error:'Unauthorized' },{ status:401 })
   try {
     const supabase = createAdminClient()

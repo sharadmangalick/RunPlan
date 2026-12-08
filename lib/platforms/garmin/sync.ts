@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { AllPlatformData, GarminOAuthTokens } from '../interface'
-import { decryptTokens, encryptTokens } from '@/lib/encryption'
+import type { AllPlatformData } from '../interface'
+import { freshGarminTokens } from './tokens'
 import { log } from '@/lib/logging'
 import { GarminAdapter } from './adapter'
 import { getWebhookHealthData, mergeWithWebhookData } from './webhook-data'
@@ -19,21 +19,8 @@ export async function getGarminSyncData(
   let completeDates: string[] = []
 
   try {
-    let tokens = decryptTokens<GarminOAuthTokens>(connection.tokens_encrypted, connection.iv)
     const adapter = new GarminAdapter()
-    if (!adapter.isTokenValid(tokens)) {
-      const refreshed = await adapter.refreshTokens(tokens)
-      if (!refreshed.success || !refreshed.tokens) {
-        throw new Error(refreshed.error || 'Failed to refresh Garmin tokens')
-      }
-      tokens = { ...refreshed.tokens as GarminOAuthTokens, user_id: (refreshed.tokens as GarminOAuthTokens).user_id || tokens.user_id }
-      const { error } = await supabase.from('platform_connections').update({
-        ...encryptTokens(tokens),
-        expires_at: new Date(tokens.expires_at * 1000).toISOString(),
-        updated_at: new Date().toISOString(),
-      }).eq('id', connection.id)
-      if (error) throw new Error(`Failed to persist refreshed Garmin tokens: ${error.message}`)
-    }
+    const tokens = await freshGarminTokens(supabase,userId,connection.id)
     pullData = await adapter.getAllData(tokens, 7)
     completeDates = completeCoverageDates(new Date(Date.now() - 7 * 86400000),new Date(),timeZone)
   } catch (error) {

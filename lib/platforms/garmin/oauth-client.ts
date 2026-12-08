@@ -6,6 +6,7 @@
  */
 
 import { log, maskSensitive } from '@/lib/logging'
+import { providerFetch } from '../http'
 import type { GarminOAuthTokens } from '../interface'
 import type {
   GarminActivityRaw,
@@ -274,7 +275,7 @@ export class GarminOAuthClient {
       method: options?.method || 'GET',
     })
 
-    const response = await fetch(url, {
+    const response = await providerFetch('Garmin',url, {
       signal: AbortSignal.timeout(15_000),
       cache: 'no-store',
       ...options,

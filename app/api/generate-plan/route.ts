@@ -5,7 +5,7 @@ import { syncUserFitnessData } from '@/lib/data/sync'
 export const maxDuration = 300
 
 async function respond(request?: NextRequest) {
-  const { data:{ user },error } = await createServerClient().auth.getUser()
+  const { data:{ user },error } = await (await createServerClient()).auth.getUser()
   if (error || !user) return NextResponse.json({ error:'Unauthorized' },{ status:401 })
   try {
     const supabase = createAdminClient()

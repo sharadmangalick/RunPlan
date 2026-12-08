@@ -81,13 +81,7 @@ export class GarminAdapter implements FitnessPlatform {
   private async ensureAuthenticated(tokens: PlatformTokens): Promise<void> {
     const oauthTokens = tokens as GarminOAuthTokens
     if (!this.isTokenValid(tokens)) {
-      const refreshResult = await this.refreshTokens(tokens)
-      if (!refreshResult.success || !refreshResult.tokens) {
-        throw new Error('Failed to refresh Garmin tokens')
-      }
-      this.oauthClient = new GarminOAuthClient(
-        (refreshResult.tokens as GarminOAuthTokens).access_token
-      )
+      throw new Error('Garmin credentials expired; refresh through the persisted connection sync')
     } else {
       this.oauthClient = new GarminOAuthClient(oauthTokens.access_token)
     }

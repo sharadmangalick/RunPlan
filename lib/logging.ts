@@ -1,10 +1,4 @@
-/**
- * Logging utilities for OAuth flow debugging
- */
-
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs'
-import { cookies } from 'next/headers'
-import type { Database } from '@/lib/database.types'
+import { createServerClient } from '@/lib/supabase-server';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
@@ -97,8 +91,7 @@ export async function recordOAuthStep(params: {
   const { userId, platform, flowId, step, status, errorCode, errorMessage, metadata } = params
 
   try {
-    const cookieStore = cookies()
-    const supabase = createServerComponentClient<Database>({ cookies: () => cookieStore })
+    const supabase = await createServerClient()
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await (supabase as any)

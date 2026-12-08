@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs'
-import { createAdminClient } from '@/lib/supabase-server'
+import { createAdminClient, createServerClient } from '@/lib/supabase-server';
 import { generateFirstWeekEmailHtml, generateFirstWeekEmailSubject } from '@/lib/training/first-week-emailer'
 import { Resend } from 'resend'
-import type { Database, UserProfile, TrainingConfig, PlatformConnection } from '@/lib/database.types'
+import type { UserProfile, TrainingConfig, PlatformConnection } from '@/lib/database.types';
 import type { DistanceUnit } from '@/lib/platforms/interface'
 import { syncUserFitnessData } from '@/lib/data/sync'
 import { getTrainingContext } from '@/lib/training/context'
@@ -27,9 +25,7 @@ function getResend(): Resend {
  */
 export async function POST(request: NextRequest) {
   try {
-    // Get authenticated user
-    const cookieStore = cookies()
-    const supabase = createServerComponentClient<Database>({ cookies: () => cookieStore })
+    const supabase = await createServerClient()
     const { data: { user } } = await supabase.auth.getUser()
 
     if (!user) {

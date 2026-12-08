@@ -156,7 +156,7 @@ interface DomainDatabase {
         Row: {
           id: string
           user_id: string
-          platform: 'garmin' | 'strava'
+          platform: 'garmin' | 'strava' | 'system'
           sent_at: string
           status: 'sent' | 'failed'
           error_message: string | null
@@ -164,7 +164,7 @@ interface DomainDatabase {
         Insert: {
           id?: string
           user_id: string
-          platform: 'garmin' | 'strava'
+          platform: 'garmin' | 'strava' | 'system'
           sent_at?: string
           status?: 'sent' | 'failed'
           error_message?: string | null
@@ -172,7 +172,7 @@ interface DomainDatabase {
         Update: {
           id?: string
           user_id?: string
-          platform?: 'garmin' | 'strava'
+          platform?: 'garmin' | 'strava' | 'system'
           sent_at?: string
           status?: 'sent' | 'failed'
           error_message?: string | null

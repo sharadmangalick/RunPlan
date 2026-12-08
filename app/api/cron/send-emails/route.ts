@@ -6,7 +6,8 @@ import { isRaceJustPassed, generatePostRaceEmailHtml, generatePostRaceEmailSubje
 import { generateTrainingInsights } from '@/lib/training/insights'
 import { calculateUpdatedBaseline } from '@/lib/training/mileage-calculator'
 import { getCanonicalData } from '@/lib/data'
-import { Resend } from 'resend'
+import { authorizeEmailTrigger } from '@/lib/auth/email-trigger'
+import { deliverWeeklyEmail, resumeWeeklyEmail } from '@/lib/emails/delivery'
 import type { TrainingConfig, UserProfile, PlatformConnection } from '@/lib/database.types'
 import type { DistanceUnit } from '@/lib/platforms/interface'
 import { RACE_NAMES } from '@/lib/training/constants'
@@ -15,21 +16,6 @@ import { syncUserFitnessData } from '@/lib/data/sync'
 import { isEmailDue, addCalendarDays, DEFAULT_TIME_ZONE } from '@/lib/dates'
 
 export const maxDuration = 300
-
-// Lazy initialize Resend to avoid build-time errors
-let resend: Resend | null = null
-function getResend(): Resend {
-  if (!resend) {
-    resend = new Resend(process.env.RESEND_API_KEY)
-  }
-  return resend
-}
-
-// Verify cron secret for scheduled calls
-function verifyCronSecret(request: NextRequest): boolean {
-  const cronSecret = request.headers.get('authorization')?.replace('Bearer ', '')
-  return cronSecret === process.env.CRON_SECRET
-}
 
 // Get day name
 function getDayName(): string {
@@ -44,23 +30,9 @@ function getCurrentHour(): number {
 
 export async function POST(request: NextRequest) {
   try {
-    // Check for manual trigger
-    const isManualTrigger = request.headers.get('x-manual-trigger') === 'true'
-    let specificUserId: string | null = null
-
-    if (isManualTrigger) {
-      const body = await request.json().catch(() => ({}))
-      specificUserId = body.user_id || null
-      // If no user_id specified, skip the day filter entirely (send to all active users)
-      if (!specificUserId && body.send_all) {
-        specificUserId = '__all__'
-      }
-    } else {
-      // Verify cron secret for automated calls
-      if (!verifyCronSecret(request)) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-      }
-    }
+    const authorization = await authorizeEmailTrigger(request)
+    if (authorization instanceof NextResponse) return authorization
+    const specificUserId = authorization.userId
 
     const supabase = createAdminClient()
     const currentDay = getDayName()
@@ -109,11 +81,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `Database error: ${connError.message}` }, { status: 500 })
     }
 
-    // Combine the data
+    const { data:pendingDeliveries,error:pendingError } = await supabase.from('email_deliveries').select('user_id')
+      .in('user_id',userIds).eq('status','pending')
+    if (pendingError) throw new Error(`Pending email lookup failed: ${pendingError.message}`)
+    const pendingUserIds = new Set((pendingDeliveries || []).map(delivery => delivery.user_id))
+
+    // Recover accepted sends even if the user has since disconnected their provider.
     const usersToEmail = configsWithProfiles.map((config: any) => ({
       ...config,
       platform_connections: allConnections?.filter((c: any) => c.user_id === config.user_id) || []
-    })).filter((u: any) => u.platform_connections.length > 0)
+    })).filter((u: any) => u.platform_connections.length > 0 || pendingUserIds.has(u.user_id))
 
     if (usersToEmail.length === 0) {
       return NextResponse.json({
@@ -153,6 +130,14 @@ export async function POST(request: NextRequest) {
         const config = userData as TrainingConfig & { user_profiles: UserProfile; platform_connections: PlatformConnection[] }
         const profile = config.user_profiles
         const connections = config.platform_connections
+        const send = async (subject:string,html:string,platform:string,note?:string) => {
+          const outcome = await deliverWeeklyEmail(supabase,{ userId:profile.id,timeZone:profile.timezone || DEFAULT_TIME_ZONE,platform,note,
+            payload:{ from:'RunPlan <noreply@runplan.fun>',to:profile.email,subject,html } })
+          results[outcome]++
+        }
+
+        const resumed = await resumeWeeklyEmail(supabase,profile.id)
+        if (resumed) { results[resumed]++;continue }
 
         // Skip if this user already received an email recently (deduplication)
         if (alreadySentUserIds.has(profile.id)) {
@@ -169,8 +154,7 @@ export async function POST(request: NextRequest) {
           || connections.find(c => c.status === 'active')
 
         if (!connection) {
-          results.errors.push(`No active connection for user ${profile.email}`)
-          results.failed++
+          results.skipped++
           continue
         }
 
@@ -192,25 +176,7 @@ export async function POST(request: NextRequest) {
           const resyncHtml = generateResyncEmailHtml(profile, stalePlatforms, `${appUrl}/dashboard`)
           const resyncSubject = generateResyncEmailSubject()
 
-          const { error: sendError } = await getResend().emails.send({
-            from: 'RunPlan <noreply@runplan.fun>',
-            to: profile.email,
-            subject: resyncSubject,
-            html: resyncHtml,
-          })
-
-          if (sendError) {
-            throw new Error(`Resync email send error: ${sendError.message}`)
-          }
-
-          await (supabase as any).from('email_history').insert({
-            user_id: profile.id,
-            platform: connection.platform,
-            status: 'sent',
-            error_message: 'resync_prompt',
-          })
-
-          results.sent++
+          await send(resyncSubject,resyncHtml,connection.platform,'resync_prompt')
           continue
         }
 
@@ -221,13 +187,15 @@ export async function POST(request: NextRequest) {
           const raceName = RACE_NAMES[config.goal_type] || 'race'
 
           // Only send once (check if we already sent a post-race email)
-          const { data: existingPostRace } = await (supabase as any)
+          const { data: existingPostRace,error:postRaceError } = await supabase
             .from('email_history')
             .select('id')
             .eq('user_id', profile.id)
             .eq('platform', 'system')
             .eq('error_message', 'post_race')
             .limit(1)
+
+          if (postRaceError) throw new Error(`Failed to check post-race delivery: ${postRaceError.message}`)
 
           if (!existingPostRace || existingPostRace.length === 0) {
             const postRaceHtml = generatePostRaceEmailHtml({
@@ -238,24 +206,7 @@ export async function POST(request: NextRequest) {
             })
             const postRaceSubject = generatePostRaceEmailSubject(raceName)
 
-            const { error: sendError } = await getResend().emails.send({
-              from: 'RunPlan <noreply@runplan.fun>',
-              to: profile.email,
-              subject: postRaceSubject,
-              html: postRaceHtml,
-            })
-
-            if (sendError) {
-              console.error(`Failed to send post-race email to ${profile.email}:`, sendError)
-            } else {
-              await (supabase as any).from('email_history').insert({
-                user_id: profile.id,
-                platform: 'system',
-                status: 'sent',
-                error_message: 'post_race',
-              })
-              results.sent++
-            }
+            await send(postRaceSubject,postRaceHtml,'system','post_race')
             continue
           }
           // If already sent post-race email, fall through to normal plan generation
@@ -332,27 +283,7 @@ export async function POST(request: NextRequest) {
         console.log(`Sending email to: ${profile.email}`)
         console.log(`Subject: ${emailSubject}`)
 
-        const { data: sendData, error: sendError } = await getResend().emails.send({
-          from: 'RunPlan <noreply@runplan.fun>',
-          to: profile.email,
-          subject: emailSubject,
-          html: emailHtml,
-        })
-
-        console.log('Resend response:', { sendData, sendError })
-
-        if (sendError) {
-          throw new Error(`Email send error: ${sendError.message}`)
-        }
-
-        // Record email in history
-        await (supabase as any).from('email_history').insert({
-          user_id: profile.id,
-          platform: connection.platform,
-          status: 'sent',
-        })
-
-        results.sent++
+        await send(emailSubject,emailHtml,connection.platform)
       } catch (error) {
         const errorMsg = error instanceof Error ? error.message : 'Unknown error'
         results.errors.push(errorMsg)
@@ -360,19 +291,21 @@ export async function POST(request: NextRequest) {
 
         // Record failed email
         const failedProfile = (userData as any).user_profiles as UserProfile
-        await (supabase as any).from('email_history').insert({
+        const { error:historyError } = await supabase.from('email_history').insert({
           user_id: failedProfile.id,
           platform: 'garmin',
           status: 'failed',
           error_message: errorMsg,
         })
+        if (historyError) throw new Error(`Failed to persist delivery failure: ${historyError.message}`)
       }
     }
 
     return NextResponse.json({
       message: `Processed ${usersToEmail.length} users`,
+      ...(results.failed ? { error:'Some email deliveries failed' } : {}),
       results,
-    })
+    },{ status:results.failed ? 503 : 200 })
   } catch (error) {
     console.error('Cron error:', error)
     return NextResponse.json(

@@ -19,6 +19,7 @@ import type {
 } from '@/lib/platforms/interface'
 import { formatPace } from '@/lib/platforms/interface'
 import { DEFAULT_TIME_ZONE, localDate } from '@/lib/dates'
+import { readAllPages } from './pagination'
 
 /**
  * Fetch all canonical platform data for a user over a given number of days.
@@ -37,30 +38,25 @@ export async function getCanonicalData(
   const sinceDate = localDate(since, timeZone)
 
   // Fetch activities and daily metrics in parallel
-  const [activitiesResult, metricsResult, coverageResult] = await Promise.all([
-    supabase
+  const until = new Date()
+  const [rawActivities, rawMetrics, coverage] = await Promise.all([
+    readAllPages((start,end) => supabase
       .from('canonical_activities')
       .select('*')
       .eq('user_id', userId)
       .gte('start_time', sinceISO)
-      .lte('start_time', new Date().toISOString())
-      .order('start_time', { ascending: false }),
-    supabase
+      .lte('start_time', until.toISOString())
+      .order('start_time', { ascending: false }).order('id',{ ascending:false }).range(start,end), 'canonical activities'),
+    readAllPages((start,end) => supabase
       .from('canonical_daily_metrics')
       .select('*')
       .eq('user_id', userId)
       .gte('date', sinceDate)
-      .lte('date', localDate(new Date(), timeZone))
-      .order('date', { ascending: true }),
-    supabase.from('fitness_sync_coverage').select('date').eq('user_id', userId).gte('date', sinceDate).order('date', { ascending: true }),
+      .lte('date', localDate(until, timeZone))
+      .order('date', { ascending: true }).range(start,end), 'canonical metrics'),
+    readAllPages((start,end) => supabase.from('fitness_sync_coverage').select('date').eq('user_id', userId).gte('date', sinceDate)
+      .lte('date',localDate(until,timeZone)).order('date', { ascending: true }).order('provider',{ ascending:true }).range(start,end), 'sync coverage'),
   ])
-
-  if (activitiesResult.error) throw new Error(`Failed to read canonical activities: ${activitiesResult.error.message}`)
-  if (metricsResult.error) throw new Error(`Failed to read canonical metrics: ${metricsResult.error.message}`)
-  if (coverageResult.error) throw new Error(`Failed to read sync coverage: ${coverageResult.error.message}`)
-
-  const rawActivities = activitiesResult.data || []
-  const rawMetrics = metricsResult.data || []
 
   // Transform canonical_activities → Activity[]
   const activities: Activity[] = rawActivities.map(row => {
@@ -170,7 +166,7 @@ export async function getCanonicalData(
     dailySummaries,
     vo2max,
     primaryDeviceName,
-    coverage: { completeDates: Array.from(new Set((coverageResult.data || []).map(row => row.date))), timeZone },
+    coverage: { completeDates: Array.from(new Set(coverage.map(row => row.date))), timeZone },
   }
 }
 

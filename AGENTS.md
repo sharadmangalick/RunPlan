@@ -8,7 +8,7 @@
 
 - **Live App:** https://fitness-weekly-email.vercel.app
 - **Target Users:** Recreational runners (5K to marathon AND non-race: base building, injury recovery, general fitness)
-- **Stack:** Next.js 14 + Supabase + Tailwind CSS, deployed on Vercel
+- **Stack:** Next.js 16 + React 19 + Supabase SSR + Tailwind CSS, Node 24, deployed on Vercel
 
 ---
 
@@ -58,6 +58,8 @@ This ensures future sessions always have accurate context. Small, incremental up
   - `process-pending.ts` — Durable Garmin/Apple upload worker with explicit processing outcomes, retries/backoff, attribution retry and a fresh-data/backlog quota; never acknowledge canonical processing before successful writes
   - `sync.ts` — Shared persisted Garmin/Strava sync for web, email and onboarding; rejects unresolved recent Apple uploads
   - `coverage.ts` — Marks only fully fetched calendar days as known activity coverage; an empty activity list alone never establishes inactivity
+  - `leases.ts` — Distributed, expiring database leases with ownership tokens; never replace these with process-local locks
+  - `pagination.ts` — Bounded page reads with explicit errors; canonical activities, wellness and coverage must not stop at the Data API row cap
   - `canonical-store.ts` — Read layer: `getCanonicalData()` returns `AllPlatformData` from deduplicated DB
   - `normalizers.ts` — Convert provider-specific formats to canonical candidates; round integer-backed measurements (including fractional Garmin cadence and converted durations) before persistence
   - `fetch.ts` — Write-through helper; ingestion failures must propagate so weekly emails cannot silently use incomplete cached data
@@ -70,6 +72,8 @@ This ensures future sessions always have accurate context. Small, incremental up
     - `sync.ts` — Persist rotated tokens before one paginated activity fetch; derive summaries from that snapshot and preserve Strava's actual UTC `start_date`
   - `apple-health/` — Apple Health adapter (reads from DB; data pushed from iOS app via mobile API)
   - `interface.ts` — Common interface, `displayDistance()`, `distanceLabel()`
+  - `refresh.ts` — Per-connection distributed refresh lease, reread current credentials under the lease, preserve identities, and fence persistence against lease expiry/reconnects; diagnostics use the same path
+  - `http.ts` — Bounded jittered retries for idempotent reads only, typed HTTP status/backoff, honor short Retry-After or defer long backoff; never automatically replay OAuth POSTs
 - `/lib/training/` — Core training logic
   - `context.ts` — Shared canonical analysis/adaptations/weekly-plan snapshot for dashboard, email and mobile; cache key includes data revision, complete config, units, time zone, local day, plan week and algorithm version
   - `constants.ts` — Shared constants: `RACE_DISTANCES`, `PHASE_MULTIPLIERS`, `INTENSITY_MULTIPLIERS`, `LONG_RUN_PCT`, `RACE_NAMES`
@@ -94,6 +98,10 @@ This ensures future sessions always have accurate context. Small, incremental up
   - `__tests__/planner.test.ts` — Unit tests (vitest)
   - `__tests__/insights.test.ts` — Insights engine tests
 - `/lib/encryption.ts` — AES-256 encrypt/decrypt for OAuth tokens
+- `/lib/emails/delivery.ts` — Per-user send lease and frozen delivery payload/key, Resend idempotency, atomic sent receipt/history, clear payload after confirmation. Resume pending deliveries before provider sync; ambiguous sends older than 23 hours require operator reconciliation, not automatic resend.
+- `/lib/auth/email-trigger.ts` — Scheduled calls require an exact configured bearer secret; manual calls require verified user auth, self-only targeting unless the established administrator
+- `/lib/auth/session-cookies.ts` — Adapts legacy auth-helper array cookies for maintained SSR auth; still verify authorization with `getUser()`, and retain chunk names for cleanup
+- `/proxy.ts` — Next.js request proxy refreshes verified auth and propagates session cookies, including redirects
 - `/lib/dates.ts` — Explicit IANA-zone local dates and Monday-based calendar helpers; Sunday previews next week while today's workout uses the current week
 - `/lib/database.generated.ts` — Supabase-generated schema (`supabase gen types typescript --linked`); `database.types.ts` preserves application enum types on top of generated tables/relationships
 - `/components/` — React components (most are `'use client'`)
@@ -114,7 +122,7 @@ This ensures future sessions always have accurate context. Small, incremental up
   - `progress/summary/` — Progress stats
   - `feedback/` — Post-workout feedback
 - `/lib/mobile/auth.ts` — Bearer token auth helper for mobile endpoints
-- `/app/dashboard/page.tsx` — Main dashboard (client component)
+- `/app/dashboard/page.tsx` — Dynamic server wrapper; `DashboardClient.tsx` is the dashboard client component (query-string hooks cannot be statically prerendered)
 - `/app/page.tsx` — Landing page
 
 ### Database (Supabase)
@@ -124,11 +132,12 @@ This ensures future sessions always have accurate context. Small, incremental up
 - Table naming: snake_case, UUIDs for PKs, `created_at`/`updated_at` timestamps
 - Key tables: `user_profiles`, `platform_connections`, `training_configs`, `plan_history`, `apple_health_workouts`, `apple_health_daily_metrics`, `workout_feedback`, `canonical_activities`, `canonical_daily_metrics`
 - Connection status is constrained to `active`, `expired`, `error` or `deregistered`; Garmin deregistration must persist before its delivery is acknowledged.
+- `fitness_operation_leases` and `email_deliveries` are service-only operational tables, intentionally inaccessible to browser/anonymous roles. Completion RPCs verify ownership and commit atomically. Never log frozen email payloads or store them after confirmed delivery.
 - Canonical source tables: `fitness_source_records` uniquely keys `(user_id, provider, kind, source_id)` and records field observation times; `fitness_data_state` versions cache inputs; `fitness_sync_coverage` records fully observed activity dates. Historical merged values are explicitly `legacy`, not invented provider provenance.
 - `plan_history` is the authoritative per-user/week snapshot with `input_version`; `generated_plans` is a compatibility cache. Canonical/config/connection changes invalidate it via revision triggers.
 - Apple raw tables are a durable outbox: corrections requeue automatically, `canonical_processed` becomes true only after ingestion, and failed uploads retain `canonical_error`/attempts/backoff. Garmin uses `processing_status` to distinguish processed, failed, pending and intentionally ignored epochs.
 - Health zeros are measurements, absent values stay absent. Recovery inputs require recent measured data; estimated RHR is labeled and excluded from recovery adjustments. Body Battery is a daily-high average, not a measured waking average.
-- **New tables (from Oct 30, 2026) require explicit GRANTs** — Supabase no longer auto-exposes `public` schema tables to the Data API. Every new-table migration must include `GRANT SELECT, INSERT, UPDATE, DELETE ON public.<table> TO authenticated, service_role;` (and `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;` if using sequences) in addition to the usual RLS policies, or supabase-js / PostgREST won't see the table.
+- **New tables (from Oct 30, 2026) require explicit GRANTs** — Supabase no longer auto-exposes `public` schema tables to the Data API. User-facing tables need `GRANT SELECT, INSERT, UPDATE, DELETE ON public.<table> TO authenticated, service_role;` (plus sequence privileges if applicable) alongside RLS policies. Service-only operational tables must instead revoke client access and grant only `service_role`.
 
 ### Styling
 - Tailwind CSS, mobile-first (60%+ traffic is mobile)
@@ -148,6 +157,7 @@ This ensures future sessions always have accurate context. Small, incremental up
 - **Environment variables** — `NEXT_PUBLIC_*` for browser, no prefix for server-only
 - **Encryption required** — All OAuth tokens via `/lib/encryption.ts`
 - **API routes** — `/app/api/[feature]/route.ts`, export GET/POST/etc, check auth first
+- **Auth clients** — `await createServerClient()` uses async Next.js cookies and `@supabase/ssr`; browser code imports only `supabase-browser.ts`. Do not reintroduce deprecated auth-helpers or synchronous cookies.
 
 ---
 
@@ -183,6 +193,8 @@ This ensures future sessions always have accurate context. Small, incremental up
 4. For DB changes: verify RLS policies work
 
 Integration points: Garmin OAuth, Strava OAuth, email delivery, webhook processing.
+
+CI (`.github/workflows/ci.yml`) runs locked installs, noninteractive ESLint, type-check, all regressions and a production build on Node 24 without production credentials. Run `npm run lint`, `npm run typecheck`, `npm test -- --silent`, and `npm run build`. Legacy JSX typography and new React compiler effect/immutability diagnostics are warnings pending a separate UI cleanup; core hook and Next correctness rules remain enforced. The build intentionally uses webpack rather than changing bundlers during the framework upgrade.
 
 The transactional source regression suite runs the actual SQL migrations against embedded Postgres (PGlite), including replay/corrections, provider order, out-of-order field observations, rollback, raw outbox requeueing and RLS. `.github/workflows/fitness-scheduler.yml` schedules email eligibility and durable upload processing every 15 minutes using the repository's `CRON_SECRET`; actual GitHub schedule execution can be delayed. Set repository variable `FITNESS_SCHEDULER_ENABLED=true` only after verifying the new production worker is deployed; it is also the scheduler kill switch. Email eligibility checks each user's local day/time and remains due until the end of that day. Manual dispatch processes uploads only unless `run_email` is selected. Vercel keeps only the daily onboarding nudge because Hobby rejects sub-daily cron expressions.
 

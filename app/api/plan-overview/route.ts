@@ -24,7 +24,7 @@ interface PlanOverviewResponse {
  */
 export async function GET() {
   try {
-    const supabase = createServerClient()
+    const supabase = await createServerClient()
 
     // Get authenticated user
     const { data: { user }, error: authError } = await supabase.auth.getUser()
