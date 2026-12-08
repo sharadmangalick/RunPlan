@@ -31,6 +31,7 @@ import type {
 } from '../interface'
 import { metersToMiles, normalizeActivityType, formatPace, secondsToMinutes } from '../interface'
 import { log } from '@/lib/logging'
+import type { GarminSleepRaw, GarminDailyStatsRaw } from './client'
 
 interface HealthSnapshotSummary {
   summaryType?: string
@@ -149,6 +150,12 @@ interface ActivityWebhookPayload {
   deviceName?: string
 }
 
+type StoredWebhookPayload = ActivityWebhookPayload & HealthSnapshotPayload & UserMetricsPayload
+  & StressWebhookPayload & GarminSleepRaw & GarminDailyStatsRaw & {
+    overallSleepScore?: number
+    timeOffsetHeartRateSamples?: Record<string, number>
+  }
+
 function normalizeWebhookActivity(p: ActivityWebhookPayload): Activity | null {
   if (!p.activityId || !p.startTimeInSeconds) return null
   const distanceMiles = metersToMiles(p.distanceInMeters || 0)
@@ -190,18 +197,25 @@ export async function getWebhookHealthData(
   const since = new Date()
   since.setDate(since.getDate() - days)
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: webhooks, error } = await (supabase as any)
-    .from('garmin_webhook_deliveries')
-    .select('webhook_type, payload, created_at')
-    .eq('user_id', userId)
-    .in('webhook_type', ['sleep', 'daily_summary', 'health_snapshot', 'user_metrics', 'activity', 'stress'])
-    .gte('created_at', since.toISOString())
-    .order('created_at', { ascending: false })
+  const webhooks: Array<{ webhook_type: string; payload: StoredWebhookPayload; created_at: string }> = []
+  const pageSize = 500
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('garmin_webhook_deliveries')
+      .select('webhook_type, payload, created_at')
+      .eq('user_id', userId)
+      .in('webhook_type', ['sleep', 'daily_summary', 'health_snapshot', 'user_metrics', 'activity', 'stress'])
+      .gte('created_at', since.toISOString())
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(offset, offset + pageSize - 1)
 
-  if (error) {
-    log('error', 'Failed to read webhook deliveries', { error, userId })
-    return { sleep: [], dailySummaries: [], heartRate: [], vo2max: [], activities: [] }
+    if (error) {
+      log('error', 'Failed to read webhook deliveries', { error, userId })
+      throw new Error(`Failed to read Garmin webhooks: ${error.message}`)
+    }
+    webhooks.push(...(data || []))
+    if (!data || data.length < pageSize) break
   }
 
   if (!webhooks || webhooks.length === 0) {
@@ -219,6 +233,7 @@ export async function getWebhookHealthData(
   const seenDailyDates = new Set<string>()
   const seenHRDates = new Set<string>()
   const seenVO2Dates = new Set<string>()
+  const seenStressDates = new Set<string>()
   // Activities are deduped by activityId, not date — a user can do multiple
   // runs on the same day.
   const seenActivityIds = new Set<string>()
@@ -345,7 +360,8 @@ export async function getWebhookHealthData(
       case 'stress': {
         // Body battery is only delivered as part of the stress payload.
         const bb = readBodyBatteryFromStress(p as StressWebhookPayload)
-        if (bb) {
+        if (bb && !seenStressDates.has(bb.date)) {
+          seenStressDates.add(bb.date)
           dailySummaries.push({
             date: bb.date,
             steps: 0,
@@ -411,8 +427,13 @@ function mergeDailySummaries(
   for (const item of pullItems) byDate.set(item.date, item)
   for (const item of webhookItems) {
     const existing = byDate.get(item.date)
+    const fields = stripUndefined(item)
+    // Body battery events have no step count; their placeholder zero is not a reading.
+    const bodyBatteryOnly = item.steps === 0 && item.body_battery_high !== undefined
+      && item.stress_level === undefined && item.total_distance_miles === undefined
+    if (existing && bodyBatteryOnly) delete fields.steps
     byDate.set(item.date, existing
-      ? { ...existing, ...stripUndefined(item) }
+      ? { ...existing, ...fields }
       : item)
   }
   return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date))

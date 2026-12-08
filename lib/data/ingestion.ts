@@ -290,7 +290,8 @@ export async function ingestDailyMetrics(
         }
 
         // Merge
-        const merged = mergeDailyMetrics([existingCandidate, incoming])
+        // A newer reading from the same provider replaces its earlier partial day.
+        const merged = mergeDailyMetrics([incoming, existingCandidate])
         const updatedSources = [
           ...sources.filter(s => s.provider !== provider),
           { provider, synced_at: new Date().toISOString() },

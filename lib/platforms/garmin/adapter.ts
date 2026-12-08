@@ -66,13 +66,13 @@ export class GarminAdapter implements FitnessPlatform {
   }
 
   /**
-   * Check if OAuth tokens are still valid (not expiring within the next hour)
+   * Refresh shortly before expiry without immediately re-refreshing one-hour tokens.
    */
   isTokenValid(tokens: PlatformTokens): boolean {
     const oauthTokens = tokens as GarminOAuthTokens
     if (!oauthTokens.expires_at) return false
-    const oneHourFromNow = Date.now() + 60 * 60 * 1000
-    return oauthTokens.expires_at * 1000 > oneHourFromNow
+    const fiveMinutesFromNow = Date.now() + 5 * 60 * 1000
+    return oauthTokens.expires_at * 1000 > fiveMinutesFromNow
   }
 
   /**
@@ -218,19 +218,18 @@ export class GarminAdapter implements FitnessPlatform {
   async getAllData(tokens: PlatformTokens, days: number): Promise<AllPlatformData> {
     await this.ensureAuthenticated(tokens)
 
-    // fetchAll returns pull-available types; fetch push-only types separately
-    const [raw, heartRate] = await Promise.all([
-      this.oauthClient!.fetchAll(days),
-      this.oauthClient!.getHeartRateData(days),
+    // Only pull types consumed here. Heart rate and body battery arrive via webhooks.
+    const [rawActivities, sleep, dailySummaries] = await Promise.all([
+      this.oauthClient!.getActivities(days),
+      this.oauthClient!.getSleepData(days),
+      this.oauthClient!.getDailySummaries(days),
     ])
 
-    const activities = raw.activities
-      .filter(r => r.activityType?.toUpperCase() === 'RUNNING')
-      .map((r) => this.normalizeActivity(r))
+    const activities = rawActivities.map((r) => this.normalizeActivity(r))
 
     // Compute primary device name from most frequently seen device across activities
     const deviceCounts = new Map<string, number>()
-    for (const act of raw.activities) {
+    for (const act of rawActivities) {
       if (act.deviceName) {
         deviceCounts.set(act.deviceName, (deviceCounts.get(act.deviceName) || 0) + 1)
       }
@@ -245,13 +244,11 @@ export class GarminAdapter implements FitnessPlatform {
 
     return {
       activities,
-      sleep: raw.sleep
+      sleep: sleep
         .map(({ date, data }) => this.normalizeSleep(date, data))
         .filter((s): s is SleepData => s !== null),
-      heartRate: heartRate
-        .map(({ date, data }) => this.normalizeHeartRate(date, data))
-        .filter((hr): hr is HeartRateData => hr !== null),
-      dailySummaries: raw.dailySummaries.map(({ date, data }) =>
+      heartRate: [],
+      dailySummaries: dailySummaries.map(({ date, data }) =>
         this.normalizeDailySummary(date, data)
       ),
       vo2max: [],

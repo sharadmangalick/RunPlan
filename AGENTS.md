@@ -8,7 +8,7 @@
 
 - **Live App:** https://fitness-weekly-email.vercel.app
 - **Target Users:** Recreational runners (5K to marathon AND non-race: base building, injury recovery, general fitness)
-- **Stack:** Next.js 16 + Supabase + Tailwind CSS, deployed on Vercel
+- **Stack:** Next.js 14 + Supabase + Tailwind CSS, deployed on Vercel
 
 ---
 
@@ -56,11 +56,13 @@ This ensures future sessions always have accurate context. Small, incremental up
   - `deduplication.ts` — Fuzzy matching engine (time window + distance + type), field-level merge with provider priority
   - `ingestion.ts` — Unified pipeline: normalize → deduplicate → upsert to canonical tables
   - `canonical-store.ts` — Read layer: `getCanonicalData()` returns `AllPlatformData` from deduplicated DB
-  - `normalizers.ts` — Convert provider-specific formats to canonical `ActivityCandidate` / `DailyMetricsCandidate`
+  - `normalizers.ts` — Convert provider-specific formats to canonical candidates; round integer-backed measurements (including fractional Garmin cadence and converted durations) before persistence
+  - `fetch.ts` — Write-through helper; ingestion failures must propagate so weekly emails cannot silently use incomplete cached data
   - `index.ts` — Barrel export
   - `__tests__/deduplication.test.ts` — Unit tests for dedup logic
 - `/lib/platforms/` — Platform adapters (factory pattern with `PlatformAdapter` interface)
   - `garmin/` — Garmin Connect OAuth + Health/Activity API, `webhook-data.ts` reads pushed health data from `garmin_webhook_deliveries`, `webhook-routing.ts` resolves an incoming webhook's Garmin user id to a `platform_connections` row (used by every handler under `/app/api/webhooks/garmin/`)
+    - `sync.ts` — Weekly sync: read paginated webhooks independently of OAuth, persist rotated tokens before pulling seven days of consumed data, and allow push-only recovery only with readings from the last 48 hours
   - `strava/` — Strava OAuth + API
   - `apple-health/` — Apple Health adapter (reads from DB; data pushed from iOS app via mobile API)
   - `interface.ts` — Common interface, `displayDistance()`, `distanceLabel()`
@@ -76,6 +78,7 @@ This ensures future sessions always have accurate context. Small, incremental up
   - `pace-utils.ts` — Shared pace conversion and zone calculation
   - `mileage-utils.ts` — Long run cap logic (`capLongRun()`)
   - `analyzer.ts` — Health data analysis (RHR, sleep, stress, body battery)
+    - Sort dated health readings oldest-first before comparing baseline and current windows; never rely on provider/database ordering
   - `adaptations.ts` — Recovery-based plan adjustments
   - `insights.ts` — Training insights engine: pace/volume trends, consistency streaks, plan compliance, Garmin health insights
   - `emailer.ts` — Weekly email generation (orchestrator, imports from `email/`)
@@ -168,3 +171,5 @@ This ensures future sessions always have accurate context. Small, incremental up
 4. For DB changes: verify RLS policies work
 
 Integration points: Garmin OAuth, Strava OAuth, email delivery, webhook processing.
+
+Email recap ranges follow calendar weeks, but include only activities available by send time. Show the UTC data cutoff explicitly; a Sunday-morning email cannot include later Sunday uploads. Email retry lookups use `email_history.sent_at` (there is no `created_at` column).

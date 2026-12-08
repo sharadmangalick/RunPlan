@@ -81,6 +81,7 @@ export interface PriorWeekRecap {
   avgPace: string | null
   /** Formatted Mon–Sun range the recap covers, e.g. "May 11 – May 17". */
   weekRange: string
+  dataThrough: string
 }
 
 /**
@@ -106,7 +107,7 @@ export function buildPriorWeekRecap(platformData: AllPlatformData | null, today:
 
   const lastWeekActivities = activities.filter(a => {
     const d = new Date(a.date)
-    return d >= priorWeekMonday && d < planWeekMonday
+    return d >= priorWeekMonday && d < planWeekMonday && d <= today
   })
 
   const formatDay = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -173,6 +174,9 @@ export function buildPriorWeekRecap(platformData: AllPlatformData | null, today:
     totalActiveMinutes,
     avgPace,
     weekRange,
+    dataThrough: today.toLocaleString('en-US', {
+      month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC',
+    }) + ' UTC',
   }
 }
 

@@ -8,6 +8,10 @@
 import type { Activity, SleepData, HeartRateData, DailySummary, VO2MaxData } from '@/lib/platforms/interface'
 import type { ActivityCandidate, DailyMetricsCandidate, ProviderName } from './deduplication'
 
+function integerMetric(value: number | undefined): number | null {
+  return value == null ? null : Math.round(value)
+}
+
 /**
  * Convert a platform Activity (from any adapter's getAllData) into an ActivityCandidate
  * suitable for the ingestion pipeline.
@@ -17,7 +21,7 @@ export function activityToCandidate(
   provider: ProviderName
 ): ActivityCandidate {
   const distanceMeters = activity.distance_miles * 1609.344
-  const durationSeconds = activity.duration_minutes * 60
+  const durationSeconds = Math.round(activity.duration_minutes * 60)
 
   // Calculate pace in seconds/km if we have distance
   let avgPaceSecondsPerKm: number | null = null
@@ -33,14 +37,14 @@ export function activityToCandidate(
     start_time: activity.date,
     duration_seconds: durationSeconds,
     distance_meters: distanceMeters || null,
-    avg_hr: activity.avg_hr || null,
-    max_hr: activity.max_hr || null,
+    avg_hr: integerMetric(activity.avg_hr),
+    max_hr: integerMetric(activity.max_hr),
     elevation_gain_meters: activity.elevation_gain_ft ? activity.elevation_gain_ft / 3.28084 : null,
     avg_pace_seconds_per_km: avgPaceSecondsPerKm,
     active_calories: activity.calories || null,
     total_calories: null,
-    avg_cadence: activity.avg_cadence || null,
-    perceived_exertion: activity.perceived_exertion || null,
+    avg_cadence: integerMetric(activity.avg_cadence),
+    perceived_exertion: integerMetric(activity.perceived_exertion),
     aerobic_training_effect: activity.aerobic_training_effect || null,
     anaerobic_training_effect: activity.anaerobic_training_effect || null,
     device_name: activity.device_name || null,
@@ -85,28 +89,28 @@ export function dailyDataToCandidates(
     candidates.push({
       provider,
       date,
-      steps: d?.steps || null,
+      steps: integerMetric(d?.steps),
       total_distance_meters: d?.total_distance_miles ? d.total_distance_miles * 1609.344 : null,
-      active_minutes: d?.active_minutes || null,
-      vigorous_minutes: d?.vigorous_minutes || null,
-      sedentary_minutes: d?.sedentary_minutes || null,
+      active_minutes: integerMetric(d?.active_minutes),
+      vigorous_minutes: integerMetric(d?.vigorous_minutes),
+      sedentary_minutes: integerMetric(d?.sedentary_minutes),
       active_calories: d?.active_calories || null,
       total_calories: d?.total_calories || null,
-      resting_hr: h?.resting_hr || null,
-      avg_hr: h?.avg_hr || null,
-      max_hr: h?.max_hr || null,
+      resting_hr: integerMetric(h?.resting_hr),
+      avg_hr: integerMetric(h?.avg_hr),
+      max_hr: integerMetric(h?.max_hr),
       hrv: null,  // Not in current AllPlatformData; Apple Health will provide this
-      total_sleep_seconds: s ? s.total_sleep_hours * 3600 : null,
-      deep_sleep_seconds: s ? s.deep_sleep_hours * 3600 : null,
-      light_sleep_seconds: s ? s.light_sleep_hours * 3600 : null,
-      rem_sleep_seconds: s ? s.rem_sleep_hours * 3600 : null,
-      awake_seconds: s ? s.awake_hours * 3600 : null,
-      sleep_score: s?.sleep_score || null,
-      stress_level: d?.stress_level || null,
-      body_battery_high: d?.body_battery_high || null,
-      body_battery_low: d?.body_battery_low || null,
-      body_battery_charged: d?.body_battery_charged || null,
-      body_battery_drained: d?.body_battery_drained || null,
+      total_sleep_seconds: s ? Math.round(s.total_sleep_hours * 3600) : null,
+      deep_sleep_seconds: s ? Math.round(s.deep_sleep_hours * 3600) : null,
+      light_sleep_seconds: s ? Math.round(s.light_sleep_hours * 3600) : null,
+      rem_sleep_seconds: s ? Math.round(s.rem_sleep_hours * 3600) : null,
+      awake_seconds: s ? Math.round(s.awake_hours * 3600) : null,
+      sleep_score: integerMetric(s?.sleep_score),
+      stress_level: integerMetric(d?.stress_level),
+      body_battery_high: integerMetric(d?.body_battery_high),
+      body_battery_low: integerMetric(d?.body_battery_low),
+      body_battery_charged: integerMetric(d?.body_battery_charged),
+      body_battery_drained: integerMetric(d?.body_battery_drained),
       vo2max: v?.vo2max || null,
       fitness_level: v?.fitness_level || null,
     })
