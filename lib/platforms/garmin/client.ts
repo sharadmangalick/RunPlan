@@ -33,11 +33,12 @@ export interface GarminSleepRaw {
 
 export interface GarminHeartRateRaw {
   restingHeartRate?: number
+  restingHeartRateInBeatsPerMinute?: number
   maxHeartRate?: number
   calendarDate?: string
 }
 
-export interface GarminDailyStatsRaw {
+export interface GarminDailyStatsRaw extends GarminHeartRateRaw {
   calendarDate?: string
   steps?: number
   distanceInMeters?: number

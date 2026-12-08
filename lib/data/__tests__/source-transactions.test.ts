@@ -49,6 +49,24 @@ beforeEach(async () => {
 afterAll(async () => { await db?.close() })
 
 describe('transactional canonical sources', () => {
+  it('repairs only verified processed daily RHR fields, retaining measurement times, other fields and newer corrections',async () => {
+    const dates = (await db.query<{ today:string;yesterday:string;pending:string }>("SELECT current_date::text AS today,(current_date-1)::text AS yesterday,(current_date-2)::text AS pending")).rows[0]
+    await db.query("INSERT INTO platform_connections(user_id,garmin_user_id) VALUES ($1,'rhr-verified')",[uid])
+    await ingest('garmin',dates.today,{ date:dates.today,resting_hr:80,resting_hr_estimated:true,steps:9000 },'daily')
+    await ingest('garmin',dates.yesterday,{ date:dates.yesterday,resting_hr:54,resting_hr_estimated:false },'daily')
+    for (const [date,routing,processed] of [[dates.today,'rhr-verified',true],[dates.yesterday,'rhr-verified',true],[dates.pending,'rhr-verified',false],[dates.pending,'wrong-owner',true]] as const) {
+      await db.query("INSERT INTO garmin_webhook_deliveries(user_id,garmin_user_id,webhook_type,payload,processed,processing_status,created_at) VALUES ($1,$2,'daily_summary',$3::jsonb,$4,$5,now()-interval '2 hours')",[uid,routing,JSON.stringify({ calendarDate:date,restingHeartRateInBeatsPerMinute:52 }),processed,processed ? 'processed' : 'pending'])
+    }
+    await db.exec(migration('20261208230000_reported_garmin_resting_hr.sql'))
+    expect((await db.query('SELECT date::text,resting_hr,steps,field_provenance->\'resting_hr\'->>\'estimated\' AS estimated FROM canonical_daily_metrics ORDER BY date DESC')).rows).toEqual([
+      { date:dates.today,resting_hr:52,steps:9000,estimated:'false' },{ date:dates.yesterday,resting_hr:54,steps:null,estimated:'false' },
+    ])
+    expect((await db.query("SELECT (field_provenance->'resting_hr'->>'observed_at')::timestamptz < now()-interval '1 hour' AS original_time FROM canonical_daily_metrics WHERE date = current_date")).rows).toEqual([{ original_time:true }])
+    const revision = (await db.query('SELECT revision FROM fitness_data_state')).rows
+    await db.exec(migration('20261208230000_reported_garmin_resting_hr.sql'))
+    expect((await db.query('SELECT revision FROM fitness_data_state')).rows).toEqual(revision)
+    expect((await db.query('SELECT count(*)::int AS pending FROM garmin_webhook_deliveries WHERE NOT processed')).rows).toEqual([{ pending:1 }])
+  })
   async function claimSync(owner = '00000000-0000-0000-0000-000000000002',mode = 'foreground') {
     await db.query("INSERT INTO platform_connections(user_id,garmin_user_id) SELECT $1,'sync-garmin' WHERE NOT EXISTS (SELECT 1 FROM platform_connections WHERE user_id = $1)",[uid])
     return (await db.query<{ id:string;owner:string }>('SELECT id,owner FROM claim_fitness_sync($1,$2,$3)',[uid,owner,mode])).rows[0]

@@ -8,9 +8,8 @@
  * 2026-04-27):
  *
  * - `daily_summary` (Garmin "dailies"): steps, distances, calories,
- *   stress (averageStressLevel), active/vigorous minutes. Does NOT
- *   contain restingHeartRate or bodyBatteryHighestValue despite the
- *   webhook name.
+ *   stress (averageStressLevel), active/vigorous minutes and reported
+ *   restingHeartRateInBeatsPerMinute. Samples are an estimated fallback only.
  * - `sleep` (Garmin "sleeps"): full sleep durations + sleep scores.
  * - `health_snapshot` (Garmin "healthSnapshot"): aggregate min/avg/max
  *   for resting HR plus body battery readings; this is where RHR + BB
@@ -281,8 +280,7 @@ export function normalizeWebhookDeliveries(webhooks: Array<{ webhook_type: strin
         if (!seenDailyDates.has(date)) {
           seenDailyDates.add(date)
           // Body battery does NOT live in this payload despite the webhook
-          // name — that comes from the stress payload. RHR is derived
-          // separately below from the HR samples array.
+          // name — that comes from the stress payload. RHR is read separately.
           dailySummaries.push({
             date,
             steps: p.steps,
@@ -298,14 +296,13 @@ export function normalizeWebhookDeliveries(webhooks: Array<{ webhook_type: strin
           })
         }
 
-        // RHR derivation: works automatically once a day, no Health Snapshot
-        // required. See deriveRestingHrFromSamples for the methodology.
-        if (!seenHRDates.has(date) || (p.restingHeartRate != null && heartRate.find(hr => hr.date === date)?.resting_hr_estimated)) {
-          const restingHr = p.restingHeartRate ?? deriveRestingHrFromSamples(p.timeOffsetHeartRateSamples)
+        const reportedRestingHr = p.restingHeartRateInBeatsPerMinute ?? p.restingHeartRate
+        if (!seenHRDates.has(date) || (reportedRestingHr != null && heartRate.find(hr => hr.date === date)?.resting_hr_estimated)) {
+          const restingHr = reportedRestingHr ?? deriveRestingHrFromSamples(p.timeOffsetHeartRateSamples)
           if (restingHr && restingHr > 0) {
             seenHRDates.add(date)
             const existing = heartRate.findIndex(hr => hr.date === date)
-            const reading = { date,resting_hr:restingHr,resting_hr_estimated:p.restingHeartRate == null }
+            const reading = { date,resting_hr:restingHr,resting_hr_estimated:reportedRestingHr == null }
             if (existing < 0) heartRate.push(reading)
             else heartRate[existing] = reading
           }

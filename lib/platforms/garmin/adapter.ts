@@ -129,10 +129,12 @@ export class GarminAdapter implements FitnessPlatform {
   }
 
   private normalizeHeartRate(date: string, raw: GarminHeartRateRaw): HeartRateData | null {
-    if (!raw.restingHeartRate) return null
+    const restingHr = raw.restingHeartRateInBeatsPerMinute ?? raw.restingHeartRate
+    if (!restingHr) return null
     return {
       date,
-      resting_hr: raw.restingHeartRate,
+      resting_hr: restingHr,
+      resting_hr_estimated: false,
       max_hr: raw.maxHeartRate,
     }
   }
@@ -187,7 +189,11 @@ export class GarminAdapter implements FitnessPlatform {
     const data:AllPlatformData = { activities:[],sleep:[],heartRate:[],dailySummaries:[] }
     if (dataset === 'activities') data.activities = (await this.oauthClient!.getActivities(1,window,signal)).map(raw => this.normalizeActivity(raw))
     else if (dataset === 'sleep') data.sleep = (await this.oauthClient!.getSleepData(1,window,signal)).map(({ date,data }) => this.normalizeSleep(date,data)).filter((item):item is SleepData => item !== null)
-    else data.dailySummaries = (await this.oauthClient!.getDailySummaries(1,window,signal)).map(({ date,data }) => this.normalizeDailySummary(date,data))
+    else {
+      const daily = await this.oauthClient!.getDailySummaries(1,window,signal)
+      data.dailySummaries = daily.map(({ date,data }) => this.normalizeDailySummary(date,data))
+      data.heartRate = daily.map(({ date,data }) => this.normalizeHeartRate(date,data)).filter((item):item is HeartRateData => item !== null)
+    }
     return data
   }
 
@@ -224,7 +230,7 @@ export class GarminAdapter implements FitnessPlatform {
   async getAllData(tokens: PlatformTokens, days: number): Promise<AllPlatformData> {
     await this.ensureAuthenticated(tokens)
 
-    // Only pull types consumed here. Heart rate and body battery arrive via webhooks.
+    // Daily summaries include resting HR; Body Battery also arrives via webhooks.
     const [rawActivities, sleep, dailySummaries] = await Promise.all([
       this.oauthClient!.getActivities(days),
       this.oauthClient!.getSleepData(days),
@@ -253,7 +259,7 @@ export class GarminAdapter implements FitnessPlatform {
       sleep: sleep
         .map(({ date, data }) => this.normalizeSleep(date, data))
         .filter((s): s is SleepData => s !== null),
-      heartRate: [],
+      heartRate: dailySummaries.map(({ date,data }) => this.normalizeHeartRate(date,data)).filter((item):item is HeartRateData => item !== null),
       dailySummaries: dailySummaries.map(({ date, data }) =>
         this.normalizeDailySummary(date, data)
       ),

@@ -59,6 +59,23 @@ describe('getWebhookHealthData — sleep', () => {
 })
 
 describe('getWebhookHealthData — daily_summary', () => {
+  it('uses Garmin-reported daily resting HR ahead of legacy fields and sample estimates',async () => {
+    const out = await getWebhookHealthData(makeStubSupabase([{
+      webhook_type:'daily_summary',created_at:'2026-04-27T18:00:00Z',payload:{
+        calendarDate:'2026-04-27',restingHeartRateInBeatsPerMinute:52,restingHeartRate:65,
+        timeOffsetHeartRateSamples:Object.fromEntries(Array.from({ length:30 },(_,i)=>[String(i),40])),
+      },
+    }]),'user',30)
+    expect(out.heartRate).toEqual([{ date:'2026-04-27',resting_hr:52,resting_hr_estimated:false }])
+    expect(dailyDataToCandidates('garmin',[],out.heartRate,[])[0]).toMatchObject({ resting_hr:52,resting_hr_estimated:false })
+  })
+  it('prefers a reported daily resting HR over a newer sample-only estimate for the same day',async () => {
+    const out = await getWebhookHealthData(makeStubSupabase([
+      { webhook_type:'daily_summary',created_at:'2026-04-27T18:00:00Z',payload:{ calendarDate:'2026-04-27',timeOffsetHeartRateSamples:Object.fromEntries(Array.from({ length:30 },(_,i)=>[String(i),40])) } },
+      { webhook_type:'daily_summary',created_at:'2026-04-27T17:00:00Z',payload:{ calendarDate:'2026-04-27',restingHeartRateInBeatsPerMinute:52 } },
+    ]),'user',30)
+    expect(out.heartRate[0]).toMatchObject({ resting_hr:52,resting_hr_estimated:false })
+  })
   it('preserves daily zero distance and a depleted Body Battery', async () => {
     const out = await getWebhookHealthData(makeStubSupabase([
       { webhook_type:'daily_summary',created_at:'2026-04-27T18:00:00Z',payload:{ calendarDate:'2026-04-27',distanceInMeters:0 } },
