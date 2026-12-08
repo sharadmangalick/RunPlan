@@ -40,6 +40,7 @@ beforeAll(async () => {
   await db.exec(migration('20261208180000_durable_dataset_sync.sql'))
   await db.exec(migration('20261208200000_dataset_sync_health.sql'))
   await db.exec(migration('20261208210000_sync_failure_diagnostics.sql'))
+  await db.exec(migration('20261208220000_classified_provider_failures.sql'))
 }, 30000)
 beforeEach(async () => {
   await db.exec('DELETE FROM public.garmin_webhook_deliveries; DELETE FROM auth.users; DELETE FROM public.fitness_data_state; DELETE FROM public.generated_plans;')
@@ -146,6 +147,10 @@ describe('transactional canonical sources', () => {
     await db.query("SELECT note_fitness_sync_error($1,$2,'identity_mismatch')",[job.id,job.owner])
     expect((await db.query('SELECT error_code FROM fitness_sync_jobs')).rows).toEqual([{ error_code:'identity_mismatch' }])
     await expect(db.query("SELECT note_fitness_sync_error($1,$2,'private provider payload')",[job.id,job.owner])).rejects.toThrow('Invalid safe sync error code')
+    await db.query("SELECT note_fitness_sync_error($1,$2,'provider_http_400_invalid_pull_token')",[job.id,job.owner])
+    expect((await db.query('SELECT error_code FROM fitness_sync_jobs')).rows).toEqual([{ error_code:'provider_http_400_invalid_pull_token' }])
+    await expect(db.query("SELECT note_fitness_sync_error($1,$2,'provider_http_400_private_payload')",[job.id,job.owner])).rejects.toThrow('Invalid safe sync error code')
+    await expect(db.query("SELECT note_fitness_sync_error($1,gen_random_uuid(),'provider_http_400')",[job.id])).rejects.toThrow()
     await db.exec("UPDATE fitness_sync_jobs SET started_at = now()-interval '1 hour',status = 'failed'; UPDATE platform_connections SET expires_at = now()-interval '90 days',updated_at = now()-interval '90 days'; INSERT INTO garmin_webhook_deliveries(garmin_user_id,webhook_type,payload) VALUES ('sync-garmin','sleep','{}')")
     expect((await db.query('SELECT * FROM fitness_reconciliation_due(2)')).rows).toEqual([])
   })

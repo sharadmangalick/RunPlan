@@ -69,6 +69,12 @@ describe('durable per-user fitness sync',() => {
     expect(calls.filter(call => call.name === 'commit_fitness_sync_window')).toHaveLength(0)
     expect(calls.filter(call => call.name === 'fail_fitness_sync_window').map(call => [call.body.p_dataset,call.body.p_recent_push])).toEqual([['activities',false],['sleep',false],['daily',true]])
   })
+  it('persists only classified HTTP status and reason for provider read failures',async () => {
+    vi.mocked(getGarminDataset).mockRejectedValue(new ProviderHttpError('Garmin',400,null,'invalid_pull_token'))
+    const { db,calls } = harness()
+    await expect(syncUserFitnessData(db,'user')).rejects.toThrow('could not verify current data')
+    expect(calls.filter(call => call.name === 'note_fitness_sync_error').map(call => call.body.p_code)).toEqual(Array(3).fill('provider_http_400_invalid_pull_token'))
+  })
   it('does not use stale push data or unpersisted rotated credentials',async () => {
     vi.mocked(freshGarminTokens).mockRejectedValue(new Error('Failed to persist refreshed credentials'))
     vi.mocked(getWebhookHealthData).mockResolvedValue({ ...empty,dailySummaries:[{ date:'2026-11-30',steps:8000 }] })
@@ -106,6 +112,7 @@ describe('durable per-user fitness sync',() => {
     const windows = calls.filter(call => call.name === 'commit_fitness_sync_window')
     expect(windows).toHaveLength(6)
     expect(windows.filter(call => call.body.p_phase === 'history')).toHaveLength(3)
+    expect(windows.filter(call => call.body.p_phase === 'live').every(call => call.body.p_start === '2026-12-06T16:00:00.000Z')).toBe(true)
     expect(windows.every(call => Date.parse(String(call.body.p_end))-Date.parse(String(call.body.p_start)) <= 86400000)).toBe(true)
   })
 })

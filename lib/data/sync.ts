@@ -16,7 +16,7 @@ const DAY = 86400
 export class FitnessSyncBusyError extends Error {}
 
 function safeFailureCode(error:unknown):string {
-  if (error instanceof ProviderHttpError) return error.status === 401 ? 'provider_unauthorized' : error.status === 403 ? 'provider_forbidden' : error.status === 429 ? 'provider_rate_limited' : 'provider_unavailable'
+  if (error instanceof ProviderHttpError) return `provider_http_${error.status}${error.code ? `_${error.code}` : ''}`
   const message = error instanceof Error ? error.message : ''
   if (/do not match verified sync routing/.test(message)) return 'identity_mismatch'
   if (/Garmin token refresh failed:/.test(message)) return 'credential_refresh_rejected'
@@ -79,7 +79,7 @@ async function performSync(db:SupabaseClient<Database>,job:SyncJob,deadline:numb
         if (phase === 'live' && !liveDue) { hadErrors ||= state.pull_status !== 'pulled';continue }
         if (phase === 'history' && (job.mode !== 'reconcile' || liveFailed || state.reconcile_failures >= 8 || Date.parse(state.next_reconcile_at) > now)) continue
         const start = phase === 'history' ? Math.max(cutoff-35*DAY,state.reconcile_cursor ? Math.floor(Date.parse(state.reconcile_cursor)/1000) : cutoff-35*DAY)
-          : Math.max(cutoff-7*DAY,state.live_cursor ? Math.floor(Date.parse(state.live_cursor)/1000)-3600 : cutoff-7*DAY)
+          : job.mode === 'reconcile' ? cutoff-DAY : Math.max(cutoff-7*DAY,state.live_cursor ? Math.floor(Date.parse(state.live_cursor)/1000)-3600 : cutoff-7*DAY)
         const end = phase === 'history' ? Math.min(start+DAY,cutoff-DAY) : job.mode === 'reconcile' ? Math.min(start+DAY,cutoff) : cutoff
         for (const window of uploadWindows(start,end)) {
           const args = { p_job_id:job.id,p_owner:job.owner,p_dataset:dataset,p_phase:phase,p_start:iso(window.start),p_end:iso(window.end) }
