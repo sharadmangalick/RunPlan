@@ -73,6 +73,7 @@ This ensures future sessions always have accurate context. Small, incremental up
   - `__tests__/deduplication.test.ts` — Unit tests for dedup logic
 - `/lib/platforms/` — Platform adapters (factory pattern with `PlatformAdapter` interface)
   - `garmin/` — Garmin Connect OAuth + Health/Activity API, `webhook-data.ts` reads pushed health data from `garmin_webhook_deliveries`, `webhook-routing.ts` resolves an incoming webhook's Garmin user id to a `platform_connections` row (used by every handler under `/app/api/webhooks/garmin/`)
+    - `GARMIN_PULL_TOKEN` is a server-only partner-app credential added as the `token` query parameter on data reads, never identity reads or logs. It is separate from per-user OAuth tokens; `InvalidPullTokenException` does not establish a need for user reconnect. Configure it in Vercel Production and redeploy; never commit the value.
     - `sync.ts` — Isolated per-dataset upload-window reads through the existing adapter; all workout types survive. Persist rotated credentials before pulling. Recent push fallback is tracked separately for each type; sleep cannot confirm workouts.
   - `apple-health/` — Apple Health adapter (reads from DB; data pushed from iOS app via mobile API)
   - `interface.ts` — Common interface, `displayDistance()`, `distanceLabel()`

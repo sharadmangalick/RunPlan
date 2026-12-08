@@ -275,14 +275,16 @@ export class GarminOAuthClient {
     endpoint: string,
     options?: RequestInit
   ): Promise<T> {
-    const url = `${this.baseUrl}${endpoint}`
+    const url = new URL(`${this.baseUrl}${endpoint}`)
+    const pullToken = process.env.GARMIN_PULL_TOKEN
+    if (pullToken && !endpoint.startsWith('/user/')) url.searchParams.set('token',pullToken)
 
     log('info', 'Garmin API request', {
       endpoint,
       method: options?.method || 'GET',
     })
 
-    const response = await providerFetch('Garmin',url, {
+    const response = await providerFetch('Garmin',url.toString(), {
       signal: AbortSignal.timeout(15_000),
       cache: 'no-store',
       ...options,
@@ -292,23 +294,6 @@ export class GarminOAuthClient {
         ...options?.headers,
       },
     })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      log('error', 'Garmin API request failed', {
-        endpoint,
-        status: response.status,
-        statusText: response.statusText,
-        errorBody: errorText,
-      })
-
-      // Rate limiting
-      if (response.status === 429) {
-        throw new Error('Garmin API rate limit exceeded')
-      }
-
-      throw new Error(`Garmin API error: ${response.status} ${errorText}`)
-    }
 
     return response.json()
   }
