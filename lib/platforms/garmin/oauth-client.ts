@@ -94,6 +94,7 @@ export async function exchangeCodeForTokens(
   const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64')
 
   const response = await fetch(GARMIN_TOKEN_URL, {
+    signal: AbortSignal.timeout(15_000),
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -160,6 +161,7 @@ async function fetchGarminApiUserId(accessToken: string, flowId?: string): Promi
   if (!accessToken) return ''
   try {
     const resp = await fetch(`${GARMIN_API_BASE_URL}/user/id`, {
+      signal: AbortSignal.timeout(15_000),
       headers: { 'Authorization': `Bearer ${accessToken}` },
     })
     if (!resp.ok) {
@@ -200,6 +202,7 @@ export async function refreshAccessToken(
   const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64')
 
   const response = await fetch(GARMIN_TOKEN_URL, {
+    signal: AbortSignal.timeout(15_000),
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -239,7 +242,7 @@ export async function refreshAccessToken(
 
   return {
     access_token: data.access_token,
-    refresh_token: data.refresh_token,
+    refresh_token: data.refresh_token || refreshToken,
     expires_at: expiresAt,
     user_id: garminUserId,
     token_type: data.token_type || 'Bearer',
@@ -272,6 +275,8 @@ export class GarminOAuthClient {
     })
 
     const response = await fetch(url, {
+      signal: AbortSignal.timeout(15_000),
+      cache: 'no-store',
       ...options,
       headers: {
         'Authorization': `Bearer ${this.accessToken}`,
@@ -346,13 +351,15 @@ export class GarminOAuthClient {
 
     for (const { start, end } of chunks) {
       try {
-        const response = await this.request<any>(
+        const response = await this.request<GarminActivityRaw[] | { activities: GarminActivityRaw[] }>(
           `/activities?uploadStartTimeInSeconds=${start}&uploadEndTimeInSeconds=${end}`
         )
-        const items = response?.activities || []
+        const items = Array.isArray(response) ? response : response.activities
+        if (!Array.isArray(items)) throw new Error('Invalid Garmin activities response')
         all.push(...items)
       } catch (error) {
         log('error', 'Failed to fetch Garmin activities', { error: String(error), days })
+        throw error
       }
     }
 
@@ -371,13 +378,15 @@ export class GarminOAuthClient {
 
     for (const { start, end } of chunks) {
       try {
-        const response = await this.request<any>(
+        const response = await this.request<GarminSleepRaw[] | { sleeps: GarminSleepRaw[] }>(
           `/sleeps?uploadStartTimeInSeconds=${start}&uploadEndTimeInSeconds=${end}`
         )
-        const items: GarminSleepRaw[] = response?.sleeps || []
+        const items = Array.isArray(response) ? response : response.sleeps
+        if (!Array.isArray(items)) throw new Error('Invalid Garmin sleep response')
         all.push(...items.map(item => ({ date: item.calendarDate || '', data: item })))
       } catch (error) {
         log('error', 'Failed to fetch Garmin sleep data', { error: String(error), days })
+        throw error
       }
     }
 
@@ -396,13 +405,15 @@ export class GarminOAuthClient {
 
     for (const { start, end } of chunks) {
       try {
-        const response = await this.request<any>(
+        const response = await this.request<GarminDailyStatsRaw[] | { dailies: GarminDailyStatsRaw[] }>(
           `/dailies?uploadStartTimeInSeconds=${start}&uploadEndTimeInSeconds=${end}`
         )
-        const items: GarminDailyStatsRaw[] = response?.dailies || []
+        const items = Array.isArray(response) ? response : response.dailies
+        if (!Array.isArray(items)) throw new Error('Invalid Garmin daily summaries response')
         all.push(...items.map(item => ({ date: item.calendarDate || '', data: item })))
       } catch (error) {
         log('error', 'Failed to fetch Garmin daily summaries', { error: String(error), days })
+        throw error
       }
     }
 

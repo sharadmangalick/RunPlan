@@ -65,14 +65,19 @@ export async function ingestPlatformData({
       ingestDailyMetrics(supabase, userId, provider, dailyCandidates),
     ])
 
+    const errors = [...actResult.errors, ...metricResult.errors]
+    if (errors.length > 0) {
+      throw new Error(`Failed to ingest ${provider} data: ${errors.join('; ')}`)
+    }
+
     log('info', `Platform data ingested for ${provider}`, {
       userId,
       activities: { inserted: actResult.inserted, merged: actResult.merged, skipped: actResult.skipped },
       metrics: { inserted: metricResult.inserted, merged: metricResult.merged },
     })
   } catch (err) {
-    // Ingestion errors should not block the email/plan flow
-    log('error', `Ingestion failed for ${provider} (non-blocking)`, { userId, error: String(err) })
+    log('error', `Ingestion failed for ${provider}`, { userId, error: String(err) })
+    throw err
   }
 
   return platformData

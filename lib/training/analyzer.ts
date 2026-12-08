@@ -158,7 +158,12 @@ export class TrainingAnalyzer {
   private data: AllPlatformData
 
   constructor(data: AllPlatformData) {
-    this.data = data
+    this.data = {
+      ...data,
+      heartRate: [...data.heartRate].sort((a, b) => a.date.localeCompare(b.date)),
+      dailySummaries: [...data.dailySummaries].sort((a, b) => a.date.localeCompare(b.date)),
+      vo2max: data.vo2max ? [...data.vo2max].sort((a, b) => a.date.localeCompare(b.date)) : undefined,
+    }
   }
 
   /**

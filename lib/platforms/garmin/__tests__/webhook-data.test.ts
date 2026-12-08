@@ -10,7 +10,8 @@ function makeStubSupabase(rows: Array<{ webhook_type: string; payload: unknown; 
     eq() { return this },
     in() { return this },
     gte() { return this },
-    order() { return Promise.resolve({ data: this._rows, error: null }) },
+    order() { return this },
+    range(start: number, end: number) { return Promise.resolve({ data: this._rows.slice(start, end + 1), error: null }) },
   }
   return {
     from: vi.fn().mockReturnValue(builder),
@@ -382,10 +383,37 @@ describe('mergeWithWebhookData', () => {
     const merged = mergeWithWebhookData(pull, webhookData)
     expect(merged.dailySummaries).toHaveLength(1)
     const day = merged.dailySummaries[0]
-    expect(day.steps).toBe(0) // last write wins on overlapping defined keys
+    expect(day.steps).toBe(8000)
     expect(day.stress_level).toBe(30) // not clobbered by undefined
     expect(day.body_battery_high).toBe(88)
     expect(day.body_battery_low).toBe(25)
+  })
+
+  describe('webhook reliability', () => {
+    it('reads past the database page limit without losing older runs', async () => {
+      const rows = Array.from({ length: 1001 }, (_, index) => ({
+        webhook_type: 'activity', created_at: '2026-04-27T18:00:00Z',
+        payload: { activityId: index + 1, startTimeInSeconds: 1777300000 + index, activityType: 'RUNNING' },
+      }))
+      const out = await getWebhookHealthData(makeStubSupabase(rows), 'user', 30)
+      expect(out.activities).toHaveLength(1001)
+    })
+
+    it('keeps the newest body battery reading instead of replaying older partial updates', async () => {
+      const rows = [88, 40].map(value => ({
+        webhook_type: 'stress', created_at: '2026-04-27T18:00:00Z',
+        payload: { calendarDate: '2026-04-27', timeOffsetBodyBatteryValues: { '0': value } },
+      }))
+      const data = await getWebhookHealthData(makeStubSupabase(rows), 'user', 30)
+      const merged = mergeWithWebhookData({ activities: [], sleep: [], heartRate: [], dailySummaries: [] }, data)
+      expect(merged.dailySummaries[0].body_battery_high).toBe(88)
+    })
+
+    it('surfaces database errors instead of treating them as empty Garmin data', async () => {
+      const db = makeStubSupabase([])
+      db.from().range = () => Promise.resolve({ data: null, error: { message: 'database unavailable' } })
+      await expect(getWebhookHealthData(db, 'user', 30)).rejects.toThrow('database unavailable')
+    })
   })
 
   it('does not overwrite valid pull-API fields with undefined webhook fields', async () => {

@@ -1,0 +1,30 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { GarminOAuthClient, refreshAccessToken } from '../oauth-client'
+import { GarminAdapter } from '../adapter'
+
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+describe('Garmin pull response handling', () => {
+  it.each([true, false])('accepts array or wrapped responses (bare array: %s)', async bare => {
+    const activity = { activityId: 123, startTimeInSeconds: 1796483966, durationInSeconds: 4290 }
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(bare ? [activity] : { activities: [activity] })))
+    vi.stubGlobal('fetch', fetch)
+    expect(await new GarminOAuthClient('test').getActivities(1)).toEqual([activity])
+    expect(fetch.mock.calls[0][1].cache).toBe('no-store')
+  })
+
+  it('surfaces authorization failures rather than returning an empty activity list', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('expired', { status: 401 })))
+    await expect(new GarminOAuthClient('test').getActivities(7)).rejects.toThrow('401')
+  })
+
+  it('preserves the refresh token when Garmin does not rotate it', async () => {
+    vi.stubEnv('GARMIN_CLIENT_ID', 'test-client')
+    vi.stubEnv('GARMIN_CLIENT_SECRET', 'test-secret')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ access_token: 'new-access', expires_in: 3600 }))))
+    const tokens = await refreshAccessToken('original-refresh')
+    expect(tokens.refresh_token).toBe('original-refresh')
+    expect(new GarminAdapter().isTokenValid(tokens)).toBe(true)
+    expect(new GarminAdapter().isTokenValid({ ...tokens, expires_at: Math.floor(Date.now() / 1000) + 60 })).toBe(false)
+  })
+})

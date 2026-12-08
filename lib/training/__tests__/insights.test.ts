@@ -10,15 +10,18 @@ import type { TrainingPlan } from '../planner'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function makeActivity(overrides: Partial<Activity> & { date: string; distance_miles: number }): Activity {
+function makeActivity(overrides: Omit<Partial<Activity>, 'date'> & { date: string; distance_miles: number }): Activity {
   return {
+    id: `activity-${overrides.date}`,
+    name: 'Test activity',
     type: 'run',
     duration_minutes: overrides.distance_miles * 10,
     avg_hr: 145,
     max_hr: 170,
-    cadence: 170,
+    avg_cadence: 170,
     elevation_gain_ft: 50,
     ...overrides,
+    date: new Date(overrides.date),
   }
 }
 
@@ -33,7 +36,6 @@ function makeBasePlatformData(activities: Activity[]): AllPlatformData {
     activities,
     sleep: [],
     heartRate: [],
-    bodyBattery: [],
     dailySummaries: [],
     vo2max: [],
   }
@@ -41,13 +43,15 @@ function makeBasePlatformData(activities: Activity[]): AllPlatformData {
 
 function makeBaseAnalysis(): AnalysisResults {
   return {
+    overview: { total_days: 0, start_date: '', end_date: '', data_types: {} },
     resting_hr: { available: false, current: 0, baseline: 0, change: 0, trend: 'stable' },
-    body_battery: { available: false, current_wake: 0, avg_recharge: 0, depleted_days: 0 },
+    body_battery: { available: false, current_wake: 0, avg_recharge: 0 },
     vo2max: { available: false },
     sleep: { available: false },
-    sedentary: { available: false, avg_sedentary_hours: 0 },
+    sedentary: { available: false, avg_hours: 0 },
     stress: { available: false },
-    steps: { available: false, avg_steps: 0 },
+    steps: { available: false, avg: 0 },
+    rpe: { available: false },
     day_of_week: { available: false },
     recommendations: [],
   }
@@ -97,7 +101,7 @@ describe('generateTrainingInsights', () => {
       analysis: {
         ...makeBaseAnalysis(),
         resting_hr: { available: true, current: 55, baseline: 60, change: -5, trend: 'improving' },
-        body_battery: { available: true, current_wake: 80, avg_recharge: 45, depleted_days: 0 },
+        body_battery: { available: true, current_wake: 80, avg_recharge: 45 },
         sleep: { available: true, avg_hours: 7.8, under_6h_pct: 5 },
       },
       priorWeekPlan: {
@@ -107,10 +111,10 @@ describe('generateTrainingInsights', () => {
           { day: 'Saturday', title: 'Long Run', workout_type: 'long_run', distance_miles: 8, description: '', notes: '' },
           { day: 'Tuesday', title: 'Rest', workout_type: 'rest', distance_miles: 0, description: '', notes: '' },
         ],
-        week_summary: { total_miles: 17, training_phase: 'build', run_count: 3 },
+        week_summary: { total_miles: 17, training_phase: 'build', goal_type: 'marathon', focus: 'Build fitness' },
         coaching_notes: [],
         recovery_recommendations: [],
-      } as TrainingPlan,
+      },
     })
 
     const result = generateTrainingInsights(input)
@@ -211,10 +215,10 @@ describe('generateTrainingInsights', () => {
           { day: 'Saturday', title: 'Long Run', workout_type: 'long_run', distance_miles: 8, description: '', notes: '' },
           { day: 'Tuesday', title: 'Rest', workout_type: 'rest', distance_miles: 0, description: '', notes: '' },
         ],
-        week_summary: { total_miles: 17, training_phase: 'build', run_count: 3 },
+        week_summary: { total_miles: 17, training_phase: 'build', goal_type: 'marathon', focus: 'Build fitness' },
         coaching_notes: [],
         recovery_recommendations: [],
-      } as TrainingPlan
+      }
 
       // 3 runs last week matching planned distances
       const activities: Activity[] = [
@@ -252,10 +256,10 @@ describe('generateTrainingInsights', () => {
           { day: 'Wednesday', title: 'Tempo', workout_type: 'tempo', distance_miles: 5, description: '', notes: '' },
           { day: 'Saturday', title: 'Long Run', workout_type: 'long_run', distance_miles: 8, description: '', notes: '' },
         ],
-        week_summary: { total_miles: 17, training_phase: 'build', run_count: 3 },
+        week_summary: { total_miles: 17, training_phase: 'build', goal_type: 'marathon', focus: 'Build fitness' },
         coaching_notes: [],
         recovery_recommendations: [],
-      } as TrainingPlan
+      }
 
       // Way over planned: 35 mi vs 17 mi planned (>30% over AND >5 mi over)
       const activities: Activity[] = [
@@ -335,10 +339,10 @@ describe('generateTrainingInsights', () => {
           { day: 'Monday', title: 'Easy Run', workout_type: 'easy', distance_miles: 3, description: '', notes: '' },
           { day: 'Wednesday', title: 'Easy Run', workout_type: 'easy', distance_miles: 4, description: '', notes: '' },
         ],
-        week_summary: { total_miles: 7, training_phase: 'base', run_count: 2 },
+        week_summary: { total_miles: 7, training_phase: 'base', goal_type: 'marathon', focus: 'Build consistency' },
         coaching_notes: [],
         recovery_recommendations: [],
-      } as TrainingPlan
+      }
 
       const input = makeBaseInput({
         platformData: makeBasePlatformData(activities),

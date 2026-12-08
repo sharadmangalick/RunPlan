@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase-server'
-import { decryptTokens, encryptTokens } from '@/lib/encryption'
-import { GarminAdapter } from '@/lib/platforms/garmin/adapter'
-import { getWebhookHealthData, mergeWithWebhookData } from '@/lib/platforms/garmin/webhook-data'
+import { decryptTokens } from '@/lib/encryption'
+import { getGarminSyncData } from '@/lib/platforms/garmin/sync'
 import { StravaAdapter } from '@/lib/platforms/strava/adapter'
 import { analyzeTrainingData } from '@/lib/training/analyzer'
 import { generateTrainingPlan } from '@/lib/training/planner'
@@ -14,7 +13,7 @@ import { generateTrainingInsights } from '@/lib/training/insights'
 import { calculateUpdatedBaseline } from '@/lib/training/mileage-calculator'
 import { ingestPlatformData, getUnifiedPlatformData } from '@/lib/data'
 import { Resend } from 'resend'
-import type { GarminOAuthTokens, StravaTokens, AllPlatformData } from '@/lib/platforms/interface'
+import type { StravaTokens, AllPlatformData } from '@/lib/platforms/interface'
 import type { TrainingConfig, UserProfile, PlatformConnection } from '@/lib/database.types'
 import type { DistanceUnit } from '@/lib/platforms/interface'
 import { RACE_DISTANCES, RACE_NAMES } from '@/lib/training/constants'
@@ -136,12 +135,14 @@ export async function POST(request: NextRequest) {
 
     // Deduplication: check which users already received an email in the last 23 hours
     const twentyThreeHoursAgo = new Date(Date.now() - 23 * 60 * 60 * 1000).toISOString()
-    const { data: recentEmails } = await (supabase as any)
+    const { data: recentEmails, error: recentEmailsError } = await supabase
       .from('email_history')
       .select('user_id')
       .in('user_id', userIds)
       .eq('status', 'sent')
-      .gte('created_at', twentyThreeHoursAgo)
+      .gte('sent_at', twentyThreeHoursAgo)
+
+    if (recentEmailsError) throw new Error(`Email history lookup failed: ${recentEmailsError.message}`)
 
     const alreadySentUserIds = new Set(
       (recentEmails || []).map((e: any) => e.user_id)
@@ -178,6 +179,7 @@ export async function POST(request: NextRequest) {
 
         // Fetch and ingest data from ALL active connections into canonical store
         const activeConnections = connections.filter(c => c.status === 'active')
+        const syncErrors: string[] = []
         console.log(`Fetching data from ${activeConnections.length} connection(s): ${activeConnections.map(c => c.platform).join(', ')}`)
 
         for (const conn of activeConnections) {
@@ -185,25 +187,7 @@ export async function POST(request: NextRequest) {
             let connData: AllPlatformData
 
             if (conn.platform === 'garmin') {
-              let tokens = decryptTokens<GarminOAuthTokens>(conn.tokens_encrypted, conn.iv)
-              const adapter = new GarminAdapter()
-              if (!adapter.isTokenValid(tokens)) {
-                const refreshResult = await adapter.refreshTokens(tokens)
-                if (refreshResult.success && refreshResult.tokens) {
-                  tokens = refreshResult.tokens as GarminOAuthTokens
-                  const encrypted = encryptTokens(tokens)
-                  await (supabase as any).from('platform_connections').update({
-                    tokens_encrypted: encrypted.tokens_encrypted,
-                    iv: encrypted.iv,
-                    updated_at: new Date().toISOString(),
-                  }).eq('id', conn.id)
-                }
-              }
-              connData = await adapter.getAllData(tokens, 30)
-
-              // Merge in webhook-delivered health data
-              const webhookData = await getWebhookHealthData(supabase, profile.id, 30)
-              connData = mergeWithWebhookData(connData, webhookData)
+              connData = await getGarminSyncData(supabase, profile.id, conn)
             } else if (conn.platform === 'strava') {
               const tokens = decryptTokens<StravaTokens>(conn.tokens_encrypted, conn.iv)
               const adapter = new StravaAdapter()
@@ -222,8 +206,12 @@ export async function POST(request: NextRequest) {
             })
           } catch (connErr) {
             console.error(`Error fetching from ${conn.platform} for ${profile.email}:`, connErr)
-            // Continue with other connections
+            syncErrors.push(`${conn.platform}: ${connErr instanceof Error ? connErr.message : String(connErr)}`)
           }
+        }
+
+        if (syncErrors.length > 0) {
+          throw new Error(`Weekly email withheld because data sync failed: ${syncErrors.join('; ')}`)
         }
 
         // Read unified, deduplicated data from canonical store

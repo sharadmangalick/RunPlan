@@ -37,6 +37,16 @@ describe('getPlanWeekMonday', () => {
 })
 
 describe('buildPriorWeekRecap', () => {
+  it('excludes workouts after the send-time cutoff and exposes that cutoff', () => {
+    const sentAt = new Date('2026-12-06T14:00:00Z')
+    const recap = buildPriorWeekRecap(platformData([
+      activity('2026-12-05T16:00:00Z', 'run', 7, 71.5),
+      activity('2026-12-06T21:00:00Z', 'bike', 0, 63),
+    ]), sentAt)
+    expect(recap!.totalWorkouts).toBe(1)
+    expect(recap!.dataThrough).toContain('2:00 PM UTC')
+  })
+
   it('covers Mon–Sun of the week immediately before the plan week', () => {
     // Email sent Sun 5/17 → plan week is Mon 5/18 – Sun 5/24
     // Prior week recap should be Mon 5/11 – Sun 5/17.
