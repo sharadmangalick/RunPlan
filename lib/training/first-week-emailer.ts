@@ -141,7 +141,7 @@ export function generateFirstWeekEmailHtml(
           </tr>
 
           <!-- Welcome Message -->
-          ${generateFreshnessHtml(dataFreshness || (platformData ? describeDataFreshness(platformData) : null))}
+          ${generateFreshnessHtml(dataFreshness || (platformData ? describeDataFreshness(platformData) : null),timeZone)}
           <tr>
             <td style="padding: 24px;">
               <p style="color: #333; font-size: 16px; line-height: 1.6; margin: 0 0 16px 0;">
