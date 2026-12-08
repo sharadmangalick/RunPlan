@@ -10,6 +10,10 @@ import { ProviderHttpError } from '../http'
 
 export type StravaSyncErrorCode = 'authorization' | 'rate_limited' | 'provider_unavailable' | 'invalid_data' | 'sync_failed'
 
+export function stravaFailureReason(error:unknown):string {
+  return error instanceof ProviderHttpError ? `http_${error.status}${error.authorizationReason ? `:${error.authorizationReason}` : ''}` : errorCode(error)
+}
+
 function errorCode(error: unknown): StravaSyncErrorCode {
   if (error instanceof ProviderHttpError) {
     if ([401,403].includes(error.status)) return 'authorization'
