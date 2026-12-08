@@ -297,13 +297,13 @@ describe('generateTrainingInsights', () => {
       expect(rhr!.message).toContain('dropped')
     })
 
-    it('skips Garmin insights for Strava users', () => {
+    it('skips Garmin-specific insights for Apple Health users', () => {
       const input = makeBaseInput({
         analysis: {
           ...makeBaseAnalysis(),
           resting_hr: { available: true, current: 55, baseline: 60, change: -5, trend: 'improving' },
         },
-        platform: 'strava',
+        platform: 'apple_health',
       })
       const result = generateTrainingInsights(input)
       const rhr = result.find(i => i.category === 'physiology')

@@ -43,7 +43,6 @@ interface AdminData {
   }
   platforms: {
     garmin: { active: number; expired: number; error: number }
-    strava: { active: number; expired: number; error: number }
   }
   emails: {
     sent: number
@@ -181,15 +180,6 @@ export default function AdminDashboard({ data }: { data: AdminData }) {
               <StatCard title="Active" value={data.platforms.garmin.active} color="green" />
               <StatCard title="Expired" value={data.platforms.garmin.expired} color="yellow" />
               <StatCard title="Error" value={data.platforms.garmin.error} color="red" />
-            </div>
-          </div>
-          {/* Strava */}
-          <div className="bg-white rounded-lg border border-gray-200 p-4">
-            <h3 className="font-medium text-gray-900 mb-3">Strava</h3>
-            <div className="grid grid-cols-3 gap-3">
-              <StatCard title="Active" value={data.platforms.strava.active} color="green" />
-              <StatCard title="Expired" value={data.platforms.strava.expired} color="yellow" />
-              <StatCard title="Error" value={data.platforms.strava.error} color="red" />
             </div>
           </div>
         </div>
@@ -496,7 +486,7 @@ export default function AdminDashboard({ data }: { data: AdminData }) {
               <div className="mt-4">
                 <h4 className="font-medium text-gray-800 mb-2">When a user reports connection issues:</h4>
                 <ol className="list-decimal list-inside space-y-2 text-sm text-gray-600">
-                  <li>Ask them for the <strong>Reference ID</strong> shown in the error message (format: strava-xxx-xxx)</li>
+                  <li>Ask them for the <strong>Reference ID</strong> shown in the error message (format: garmin-xxx-xxx)</li>
                   <li>Check Vercel logs for structured log output with that flowId</li>
                   <li>Query the oauth_attempts table to see all steps in that flow</li>
                 </ol>
@@ -528,7 +518,7 @@ ORDER BY created_at;`)}
                 <ul className="list-disc list-inside space-y-1 text-sm text-gray-600">
                   <li><code className="bg-gray-100 px-1 rounded">initiation</code> - Auth check or state generation failed</li>
                   <li><code className="bg-gray-100 px-1 rounded">state_validation</code> - State expired or user mismatch</li>
-                  <li><code className="bg-gray-100 px-1 rounded">token_exchange</code> - Strava API rejected the code</li>
+                  <li><code className="bg-gray-100 px-1 rounded">token_exchange</code> - Garmin API rejected the code</li>
                   <li><code className="bg-gray-100 px-1 rounded">db_storage</code> - Database upsert failed</li>
                   <li><code className="bg-gray-100 px-1 rounded">verification</code> - Connection not found after save</li>
                 </ul>

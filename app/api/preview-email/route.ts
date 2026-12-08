@@ -9,6 +9,7 @@ import {
   samplePlatformData,
 } from '@/lib/sample-data'
 import type { DistanceUnit } from '@/lib/platforms/interface'
+import { assertCurrentFitnessSource,MissingFitnessSourceError } from '@/lib/data/source-access'
 
 // Force dynamic rendering since we use cookies for auth
 export const dynamic = 'force-dynamic'
@@ -55,10 +56,11 @@ export async function GET() {
         .from('platform_connections')
         .select('platform')
         .eq('user_id', user.id)
-        .eq('status', 'active')
+        .eq('status', 'active').eq('platform', 'garmin')
         .single()
 
       // If we have all the data, use the real plan
+      if (profile) await assertCurrentFitnessSource(adminClient,user.id,profile)
       if (cachedPlan && profile && config) {
         const distanceUnit = ((profile as any).distance_unit as DistanceUnit) || 'mi'
         // Note: For preview, we pass null for platformData since we don't fetch it here
@@ -70,7 +72,7 @@ export async function GET() {
           cachedPlan.plan_json,
           null, // platformData not fetched for preview
           undefined,
-          connection?.platform as 'garmin' | 'strava' | undefined,
+          connection?.platform as 'garmin' | undefined,
           distanceUnit
         )
 
@@ -100,6 +102,7 @@ export async function GET() {
       },
     })
   } catch (error) {
+    if (error instanceof MissingFitnessSourceError) return NextResponse.json({ error:error.message },{ status:409 })
     console.error('Error generating preview email:', error)
     return NextResponse.json(
       { error: 'Failed to generate email preview' },

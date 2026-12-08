@@ -45,6 +45,31 @@ beforeEach(async () => {
 afterAll(async () => { await db?.close() })
 
 describe('transactional canonical sources', () => {
+  it('retires Strava without deleting accounts, goals or historical measurements and fences old writers',async () => {
+    await db.exec('BEGIN')
+    try {
+      await db.exec("CREATE TABLE user_profiles(id uuid PRIMARY KEY,preferred_platform text); CREATE TABLE email_deliveries(id uuid DEFAULT gen_random_uuid(),platform text,status text)")
+      await db.query("INSERT INTO user_profiles VALUES ($1,'strava')",[uid])
+      await db.query('INSERT INTO training_configs VALUES ($1)',[uid])
+      await db.query("INSERT INTO platform_connections(user_id,platform) VALUES ($1,'strava')",[uid])
+      await db.exec("INSERT INTO email_deliveries(platform,status) VALUES ('strava','sent')")
+      await ingest('strava','historical-run')
+      await db.exec(migration('20261208100000_retire_strava.sql'))
+      expect((await db.query('SELECT platform,status FROM platform_connections')).rows).toEqual([{ platform:'strava',status:'deregistered' }])
+      expect((await db.query("SELECT preferred_platform,strava_retired_at IS NOT NULL AS retired FROM user_profiles")).rows).toEqual([{ preferred_platform:'garmin',retired:true }])
+      expect((await db.query('SELECT id FROM canonical_activities')).rows).toHaveLength(1)
+      expect((await db.query('SELECT user_id FROM training_configs')).rows).toHaveLength(1)
+      expect((await db.query('SELECT id FROM email_deliveries')).rows).toHaveLength(1)
+      expect((await db.query("SELECT has_function_privilege('service_role','begin_strava_sync(uuid,boolean)','EXECUTE') AS allowed")).rows).toEqual([{ allowed:false }])
+      for (const sql of ["INSERT INTO platform_connections(platform) VALUES ('strava')","UPDATE platform_connections SET status = 'active' WHERE platform = 'strava'","INSERT INTO email_deliveries(platform,status) VALUES ('strava','pending')"]) {
+        await db.exec('SAVEPOINT retired_writer')
+        await expect(db.exec(sql)).rejects.toThrow('check constraint')
+        await db.exec('ROLLBACK TO retired_writer')
+      }
+      await db.exec("DELETE FROM platform_connections WHERE platform = 'strava'")
+      expect((await db.query('SELECT id FROM canonical_activities')).rows).toHaveLength(1)
+    } finally { await db.exec('ROLLBACK') }
+  })
   it('replaces stale Strava-only daily values without erasing measured Garmin wellness',async () => {
     await ingest('strava','2026-12-07',{ date:'2026-12-07',active_calories:0,resting_hr:0,avg_hr:140 },'daily')
     await ingest('garmin','2026-12-07',{ date:'2026-12-07',resting_hr:52,steps:100 },'daily')

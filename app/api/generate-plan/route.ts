@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient, createServerClient } from '@/lib/supabase-server'
 import { getTrainingContext, MissingTrainingConfigError } from '@/lib/training/context'
 import { syncUserFitnessData } from '@/lib/data/sync'
+import { MissingFitnessSourceError } from '@/lib/data/source-access'
 export const maxDuration = 300
 
 async function respond(request?: NextRequest) {
@@ -16,7 +17,7 @@ async function respond(request?: NextRequest) {
   } catch (failure) {
     console.error('Shared plan request failed',failure)
     if (!request && failure instanceof MissingTrainingConfigError) return NextResponse.json({ plan:null,cached:false })
-    return NextResponse.json({ error:failure instanceof Error ? failure.message : 'Failed to generate plan' },{ status:failure instanceof MissingTrainingConfigError ? 400 : 500 })
+    return NextResponse.json({ error:failure instanceof Error ? failure.message : 'Failed to generate plan' },{ status:failure instanceof MissingFitnessSourceError ? 409 : failure instanceof MissingTrainingConfigError ? 400 : 500 })
   }
 }
 export async function POST(request: NextRequest) { return respond(request) }

@@ -62,7 +62,7 @@ export function trackSignup() {
   })
 }
 
-export function trackPlatformConnection(platform: 'garmin' | 'strava') {
+export function trackPlatformConnection(platform: 'garmin') {
   if (!GA_MEASUREMENT_ID || typeof window === 'undefined' || !window.gtag) return
   window.gtag('event', 'platform_connected', {
     platform,
@@ -96,7 +96,7 @@ export function trackOnboardingStarted() {
   window.gtag('event', 'onboarding_started', {})
 }
 
-export function trackOnboardingPlatformConnected(platform: 'garmin' | 'strava') {
+export function trackOnboardingPlatformConnected(platform: 'garmin') {
   if (!GA_MEASUREMENT_ID || typeof window === 'undefined' || !window.gtag) return
   window.gtag('event', 'onboarding_platform_connected', { platform })
 }

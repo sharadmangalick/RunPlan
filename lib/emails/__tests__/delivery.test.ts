@@ -32,6 +32,16 @@ function harness() {
 }
 afterEach(() => { vi.unstubAllGlobals();vi.unstubAllEnvs() })
 describe('weekly delivery idempotency', () => {
+  it('refuses both newly prepared and frozen pending Strava deliveries without contacting the email provider',async () => {
+    const { db,state,provider } = harness()
+    await expect(deliverWeeklyEmail(db,{ ...input,platform:'strava' })).rejects.toThrow('Strava delivery is retired')
+    expect(state.delivery).toBeNull()
+    state.delivery = { id:'legacy',platform:'strava',status:'pending',payload:input.payload,delivery_key:'legacy',first_attempt_at:new Date().toISOString() }
+    await expect(resumeWeeklyEmail(db,input.userId)).rejects.toThrow('Retired Strava delivery requires operator reconciliation')
+    expect(provider).not.toHaveBeenCalled()
+    expect(state.history).toBe(0)
+    expect(state.leased).toBe(false)
+  })
   it('sends once when two independent requests overlap', async () => {
     const { db,state,requests } = harness()
     const outcomes = await Promise.all([deliverWeeklyEmail(db,input),deliverWeeklyEmail(db,input)])

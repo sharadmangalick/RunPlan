@@ -20,7 +20,7 @@ export default function OnboardingBanner({
     if (!hasConnections) {
       return {
         title: 'Connect your fitness platform',
-        description: 'Link your Garmin or Strava account to get personalized training plans.',
+        description: 'Link Garmin Connect to get personalized training plans.',
       }
     }
     if (!hasConfig) {

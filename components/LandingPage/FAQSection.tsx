@@ -28,7 +28,7 @@ export default function FAQSection() {
               Which running watches and platforms work?
             </h3>
             <p className="text-slate-700 leading-relaxed mb-3">
-              We support Garmin Connect&#8482; and Strava. This covers most major running watches:
+              We support Garmin Connect&#8482;. The following Garmin running watches are supported:
             </p>
             <ul className="text-slate-700 space-y-2">
               <li className="flex items-start gap-2">
@@ -37,12 +37,7 @@ export default function FAQSection() {
                 </svg>
                 <span><strong className="text-slate-900">Garmin Connect&#8482;:</strong> All Garmin running watches (Forerunner, Fenix, etc.)</span>
               </li>
-              <li className="flex items-start gap-2">
-                <svg className="w-5 h-5 text-green-400 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/>
-                </svg>
-                <span><strong className="text-slate-900">Strava:</strong> Apple Watch, Coros, Polar, Suunto, Wahoo, and any watch that syncs to Strava</span>
-              </li>
+
             </ul>
           </div>
 
@@ -92,7 +87,7 @@ export default function FAQSection() {
               Is my data secure?
             </h3>
             <p className="text-slate-700 leading-relaxed">
-              Yes. We use bank-level encryption for all stored data. Your Garmin/Strava tokens are encrypted and we never see your passwords. We&apos;re read-only - we can&apos;t post to your Strava feed, edit your activities, or access anything beyond your running data. Your information is never sold or shared with third parties.
+              Yes. We use bank-level encryption for all stored data. Your Garmin tokens are encrypted and we never see your passwords. We&apos;re read-only - we can&apos;t post activities, edit your activities, or access anything beyond your fitness data. Your information is never sold or shared with third parties.
             </p>
           </div>
         </div>

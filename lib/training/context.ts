@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { assertCurrentFitnessSource } from '@/lib/data/source-access'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TrainingConfig, UserProfile } from '@/lib/database.types'
 import { getCanonicalData } from '@/lib/data/canonical-store'
@@ -34,6 +35,7 @@ export async function getTrainingContext(supabase: SupabaseClient, userId: strin
     if (!configResult.data) throw new MissingTrainingConfigError('Complete your training goals first')
     const config = configResult.data as TrainingConfig
     const profile = profileResult.data as UserProfile
+    await assertCurrentFitnessSource(supabase,userId,profile)
     const timeZone = profile.timezone || DEFAULT_TIME_ZONE
     const weekStart = planWeekStart(now,timeZone,options.upcomingOnSunday ?? true)
     const today = localDate(now,timeZone)
@@ -45,8 +47,8 @@ export async function getTrainingContext(supabase: SupabaseClient, userId: strin
     const phase = config.goal_category === 'race' ? getTrainingPhase(weeksToRace,config.taper_weeks ?? 3)
       : config.goal_type === 'maintain_fitness' ? 'maintenance' : config.goal_type === 'get_faster' ? 'peak' : config.goal_type === 'return_from_injury' ? 'recovery' : 'build'
     const raceDistance = config.custom_distance_miles || RACE_DISTANCES[config.goal_type] || 26.2
-    const platform = profile.preferred_platform === 'strava' ? 'strava' : 'garmin'
-    const adaptations = computeAdaptations(analysis,platformData,phase,config.goal_time_minutes ? config.goal_time_minutes / raceDistance : null,null,config.preferred_long_run_day,platform)
+    const platform = 'garmin'
+    const adaptations = computeAdaptations(analysis,platformData,phase,config.goal_time_minutes ? config.goal_time_minutes / raceDistance : null,null,config.preferred_long_run_day)
     const { data:cached,error:cacheError } = await supabase.from('plan_history').select('plan_json,created_at,input_version,insights_json')
       .eq('user_id',userId).eq('week_start_date',weekStart).maybeSingle()
     if (cacheError) throw new Error(`Failed to read weekly plan snapshot: ${cacheError.message}`)

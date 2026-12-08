@@ -72,7 +72,7 @@ export function generateFirstWeekEmailHtml(
   plan: TrainingPlan,
   platformData: AllPlatformData | null,
   dashboardUrl: string,
-  platform?: 'garmin' | 'strava',
+  platform?: 'garmin' | 'apple_health',
   distanceUnit: DistanceUnit = 'mi'
 ): string {
   const timeZone = user.timezone || DEFAULT_TIME_ZONE

@@ -38,7 +38,7 @@ export default function TermsOfServicePage() {
               Acceptance of Terms
             </h2>
             <p className="text-slate-700 mb-4 leading-relaxed">
-              By creating an account, connecting a fitness platform (Garmin Connect or Strava), or using any part of the RunPlan service ("Service"), you agree to these Terms of Service ("Terms"), our <Link href="/privacy" className="text-blue-600 hover:text-blue-700 font-medium">Privacy Policy</Link>, and all applicable laws and regulations.
+              By creating an account, connecting a fitness platform (Garmin Connect), or using any part of the RunPlan service ("Service"), you agree to these Terms of Service ("Terms"), our <Link href="/privacy" className="text-blue-600 hover:text-blue-700 font-medium">Privacy Policy</Link>, and all applicable laws and regulations.
             </p>
             <p className="text-slate-700 leading-relaxed">
               If you do not agree to these Terms, you may not use the Service.
@@ -55,7 +55,7 @@ export default function TermsOfServicePage() {
               RunPlan is a personalized running coaching platform that:
             </p>
             <ul className="list-disc list-inside text-slate-700 mb-6 space-y-2 ml-4">
-              <li>Connects to your Garmin Connect or Strava account via official OAuth APIs</li>
+              <li>Connects to your Garmin Connect account via official OAuth APIs</li>
               <li>Analyzes your running activities, recovery metrics, and health data</li>
               <li>Generates personalized weekly training plans based on your goals and fitness level</li>
               <li>Delivers training plans to your email address on a weekly basis</li>
@@ -124,23 +124,23 @@ export default function TermsOfServicePage() {
           <section id="platform-connections" className="mb-12">
             <h2 className="text-2xl font-bold text-slate-900 mb-4 flex items-center gap-2">
               <span className="text-purple-500">4.</span>
-              Platform Connections (Garmin Connect & Strava)
+              Platform Connections (Garmin Connect)
             </h2>
 
             <h3 className="text-xl font-semibold text-slate-900 mb-3 mt-6">4.1 OAuth Authorization</h3>
             <p className="text-slate-700 mb-4 leading-relaxed">
-              When you connect your Garmin Connect or Strava account to RunPlan:
+              When you connect your Garmin Connect account to RunPlan:
             </p>
             <ul className="list-disc list-inside text-slate-700 mb-6 space-y-2 ml-4">
               <li>You authorize RunPlan to access your fitness and health data via official OAuth APIs</li>
               <li>RunPlan has <strong>read-only</strong> access and cannot post, edit, or delete your activities</li>
-              <li>You can revoke access at any time from your Garmin or Strava account settings</li>
+              <li>You can revoke access at any time from your Garmin account settings</li>
               <li>Revoking access will stop data synchronization and training plan generation</li>
             </ul>
 
             <h3 className="text-xl font-semibold text-slate-900 mb-3">4.2 Data Accuracy</h3>
             <p className="text-slate-700 mb-4 leading-relaxed">
-              RunPlan relies on data provided by Garmin Connect and Strava:
+              RunPlan relies on data provided by Garmin Connect:
             </p>
             <ul className="list-disc list-inside text-slate-700 mb-6 space-y-2 ml-4">
               <li>We are not responsible for inaccuracies in data provided by third-party platforms</li>
@@ -150,7 +150,7 @@ export default function TermsOfServicePage() {
 
             <h3 className="text-xl font-semibold text-slate-900 mb-3">4.3 Third-Party Terms</h3>
             <p className="text-slate-700 leading-relaxed">
-              Your use of Garmin Connect and Strava is subject to their respective terms of service and privacy policies. RunPlan is not responsible for the practices or policies of these third-party services.
+              Your use of Garmin Connect is subject to its terms of service and privacy policy. RunPlan is not responsible for the practices or policies of this third-party service.
             </p>
           </section>
 
@@ -244,7 +244,7 @@ export default function TermsOfServicePage() {
               <li>Achievement of specific race times or fitness goals</li>
               <li>Prevention of injury or illness</li>
               <li>Service uptime or availability (99.9% uptime target, but not guaranteed)</li>
-              <li>Accuracy of third-party data (Garmin/Strava)</li>
+              <li>Accuracy of third-party data (Garmin)</li>
             </ul>
 
             <h3 className="text-xl font-semibold text-slate-900 mb-3">7.2 Use at Your Own Risk</h3>
@@ -314,7 +314,7 @@ export default function TermsOfServicePage() {
             </p>
             <ul className="list-disc list-inside text-slate-700 mb-6 space-y-2 ml-4">
               <li>All personal data and training history will be permanently deleted within 30 days</li>
-              <li>Platform connections (Garmin/Strava) will be revoked</li>
+              <li>Platform connections (Garmin) will be revoked</li>
               <li>Weekly training plan emails will cease immediately</li>
               <li>This action is irreversible</li>
             </ul>

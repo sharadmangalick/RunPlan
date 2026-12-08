@@ -69,7 +69,7 @@ export default function PrivacyPolicyPage() {
 
             <h3 className="text-xl font-semibold text-slate-900 mb-3">1.2 Fitness Platform Data</h3>
             <p className="text-slate-700 mb-4 leading-relaxed">
-              When you connect Garmin Connect or Strava to RunPlan, we access the following data through official OAuth APIs:
+              When you connect Garmin Connect to RunPlan, we access the following data through official OAuth APIs:
             </p>
 
             <div className="bg-blue-50 border-2 border-blue-100 rounded-xl p-6 mb-4">
@@ -99,7 +99,7 @@ export default function PrivacyPolicyPage() {
             </div>
 
             <p className="text-slate-700 leading-relaxed bg-amber-50 border-l-4 border-amber-400 p-4 rounded">
-              <strong>Important:</strong> We have read-only access to your fitness data. We cannot post activities, edit existing data, or access any non-fitness information from your Garmin or Strava account.
+              <strong>Important:</strong> We have read-only access to your fitness data. We cannot post activities, edit existing data, or access any non-fitness information from your Garmin account.
             </p>
 
             <h3 className="text-xl font-semibold text-slate-900 mb-3 mt-6">1.3 Training Preferences</h3>
@@ -201,7 +201,7 @@ export default function PrivacyPolicyPage() {
                 <li><strong>No selling your data</strong> - We never sell or rent your personal information to third parties</li>
                 <li><strong>No advertising</strong> - We don't use your data for targeted advertising or marketing campaigns</li>
                 <li><strong>No spam</strong> - We only send training plan emails and critical account notifications</li>
-                <li><strong>No social sharing</strong> - We don't post to your Garmin or Strava feeds</li>
+                <li><strong>No social sharing</strong> - We don't post to your Garmin feeds</li>
               </ul>
             </div>
           </section>
@@ -298,18 +298,10 @@ export default function PrivacyPolicyPage() {
               </div>
 
               <div className="border-2 border-slate-200 rounded-xl p-6">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="w-10 h-10 bg-[#FC4C02] rounded-lg flex items-center justify-center">
-                    <span className="text-white font-bold text-sm">S</span>
-                  </div>
-                  <h3 className="text-lg font-semibold text-slate-900">Strava</h3>
-                </div>
+                <h3 className="text-lg font-semibold text-slate-900 mb-3">Retired integrations</h3>
                 <p className="text-slate-700 text-sm mb-2 leading-relaxed">
-                  We use Strava's official OAuth 2.0 API to access your activity data. Strava's privacy policy governs how they handle your data on their platform.
+                  The Strava integration has been retired. RunPlan no longer accesses Strava. Existing accounts, goals and training history are preserved; you can request deletion using the account and contact controls described in this policy.
                 </p>
-                <a href="https://www.strava.com/legal/privacy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 text-sm font-medium">
-                  View Strava Privacy Policy →
-                </a>
               </div>
 
               <div className="border-2 border-slate-200 rounded-xl p-6">
@@ -446,7 +438,7 @@ export default function PrivacyPolicyPage() {
               <div className="bg-gradient-to-r from-indigo-50 to-indigo-100 border-l-4 border-indigo-500 p-4 rounded-r-lg">
                 <h3 className="font-semibold text-slate-900 mb-1">🔌 Right to Revoke Consent</h3>
                 <p className="text-slate-700 text-sm">
-                  Disconnect Garmin or Strava at any time from your dashboard. We immediately stop accessing your fitness data.
+                  Disconnect Garmin at any time from your dashboard. We immediately stop accessing your fitness data.
                 </p>
               </div>
             </div>

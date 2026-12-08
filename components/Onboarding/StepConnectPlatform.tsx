@@ -3,26 +3,23 @@
 import PlatformConnector from '@/components/PlatformConnector'
 
 interface Connection {
-  platform: 'garmin' | 'strava'
+  platform: 'garmin'
   status: 'active' | 'expired' | 'error'
 }
 
 interface StepConnectPlatformProps {
   connections: Connection[]
   onGarminConnect: () => void
-  onStravaConnect: () => void
-  onDisconnect: (platform: 'garmin' | 'strava') => void
+  onDisconnect: (platform: 'garmin') => void
 }
 
 export default function StepConnectPlatform({
   connections,
   onGarminConnect,
-  onStravaConnect,
   onDisconnect,
 }: StepConnectPlatformProps) {
   const garminConnection = connections.find(c => c.platform === 'garmin')
-  const stravaConnection = connections.find(c => c.platform === 'strava')
-  const hasConnection = connections.length > 0
+  const hasConnection = garminConnection?.status === 'active'
 
   return (
     <div className="space-y-6">
@@ -36,7 +33,7 @@ export default function StepConnectPlatform({
           Connect Your Fitness Platform
         </h3>
         <p className="text-gray-600">
-          Link your Garmin or Strava account to sync your training data and get personalized weekly plans.
+          Link Garmin Connect to sync your training data and get personalized weekly plans.
         </p>
       </div>
 
@@ -47,13 +44,6 @@ export default function StepConnectPlatform({
           status={garminConnection?.status}
           onConnect={onGarminConnect}
           onDisconnect={() => onDisconnect('garmin')}
-        />
-        <PlatformConnector
-          platform="strava"
-          connected={!!stravaConnection}
-          status={stravaConnection?.status}
-          onConnect={onStravaConnect}
-          onDisconnect={() => onDisconnect('strava')}
         />
       </div>
 

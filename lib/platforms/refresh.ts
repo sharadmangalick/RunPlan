@@ -4,7 +4,7 @@ import { decryptTokens, encryptTokens } from '@/lib/encryption'
 import { acquireLease, releaseLease } from '@/lib/data/leases'
 
 export async function freshConnectionTokens<T extends PlatformTokens>(
-  db: SupabaseClient, userId: string, connectionId: string, provider: 'garmin' | 'strava',
+  db: SupabaseClient, userId: string, connectionId: string, provider: 'garmin',
   isValid: (tokens:T) => boolean, refresh: (tokens:T) => Promise<T>,
 ): Promise<T> {
   const key = `oauth:${connectionId}`

@@ -105,19 +105,9 @@ Prioritize the remaining reliability work before iOS or speed-work expansion:
 
 ---
 
-### 4. Additional OAuth Providers (Strava Sign-In)
+### 4. Strava Integration Retirement
 
-**Status**: Ready to implement (Apple + Google now live)
-
-**Description**: Add Strava OAuth for signup/login. Users already have Strava accounts, so this reduces friction further.
-
-**Why It Matters**:
-- Running-specific — users likely already have a Strava account
-- Same pattern as Google/Apple (one Supabase call)
-
-**Expected Impact**: Low-Medium (3-5% additional conversions, but high relevance for target audience)
-
-**Effort**: Small (same `signInWithOAuth` pattern, Strava already configured for data sync)
+**Status**: Retired by product decision. Do not add Strava sign-in, sync, or marketing claims. Garmin Connect remains the supported web integration; Apple Health backend work remains separate.
 
 ---
 

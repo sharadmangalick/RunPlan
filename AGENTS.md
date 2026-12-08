@@ -4,7 +4,7 @@
 
 ## Project Overview
 
-**RunPlan** is a personalized running coach that connects to Garmin Connect or Strava, analyzes training and recovery data, and delivers customized weekly training plans via email.
+**RunPlan** is a personalized running coach that connects to Garmin Connect, analyzes training and recovery data, and delivers customized weekly training plans via email.
 
 - **Live App:** https://fitness-weekly-email.vercel.app
 - **Target Users:** Recreational runners (5K to marathon AND non-race: base building, injury recovery, general fitness)
@@ -58,8 +58,8 @@ This ensures future sessions always have accurate context. Small, incremental up
   - `process-pending.ts` — Durable Garmin/Apple upload worker with explicit processing outcomes, retries/backoff, attribution retry and a fresh-data/backlog quota; never acknowledge canonical processing before successful writes
     - Garmin measurement batches use `ingest_garmin_batch`: verified routing, per-delivery savepoints, canonical writes and acknowledgement are one transaction. Retry transient errors at most eight times; quarantine invalid/unmatched records without deleting payloads. Verified reconnects automatically requeue identity quarantines. Intensity epochs and fitness-age-only events are explicitly ignored rather than retried.
   - `source-health.ts` — Distinguishes delivery, successful ingestion and actual activity timestamps; inactive runners are not broken feeds. Private cron/admin endpoints expose aggregate alerts and administrator-only source details.
-  - `sync-strava.ts` — Scheduled, reporting-enabled Strava pulls, independently retried per connection; aggregate-only cron results never expose athlete data
-  - `sync.ts` — Shared persisted Garmin/Strava sync for web, email and onboarding; rejects unresolved recent Apple uploads
+  - `sync.ts` — Shared persisted Garmin sync for web, email and onboarding; rejects unresolved recent Apple uploads
+  - `source-access.ts` — Retired-provider eligibility gate before reading cached/current plans; requires an active Garmin connection or existing Apple Health source, without changing saved goals or email opt-in
   - `coverage.ts` — Marks only fully fetched calendar days as known activity coverage; an empty activity list alone never establishes inactivity
   - `leases.ts` — Distributed, expiring database leases with ownership tokens; never replace these with process-local locks
   - `pagination.ts` — Bounded page reads with explicit errors; canonical activities, wellness and coverage must not stop at the Data API row cap
@@ -71,11 +71,9 @@ This ensures future sessions always have accurate context. Small, incremental up
 - `/lib/platforms/` — Platform adapters (factory pattern with `PlatformAdapter` interface)
   - `garmin/` — Garmin Connect OAuth + Health/Activity API, `webhook-data.ts` reads pushed health data from `garmin_webhook_deliveries`, `webhook-routing.ts` resolves an incoming webhook's Garmin user id to a `platform_connections` row (used by every handler under `/app/api/webhooks/garmin/`)
     - `sync.ts` — Weekly sync: read paginated webhooks independently of OAuth, persist rotated tokens before pulling seven days of consumed data, and allow push-only recovery only with readings from the last 48 hours
-  - `strava/` — Strava OAuth + API
-    - `sync.ts` — Persist rotated tokens before one bounded, paginated 43-day snapshot. Preserve UTC activity instants and raw precision; derive summaries in the user's time zone. Only running cadence is doubled; mechanical cycling work is not metabolic calories; unavailable resting HR/calories remain missing.
-      - `begin_strava_sync` claims a five-minute fenced attempt. `complete_strava_sync` commits canonical measurements, complete-day coverage and successful-sync health atomically; failures retain a safe error category and retry after at least an hour. Scheduled successes are due again after six hours. Never infer fetch success from recent workouts or email delivery.
   - `apple-health/` — Apple Health adapter (reads from DB; data pushed from iOS app via mobile API)
   - `interface.ts` — Common interface, `displayDistance()`, `distanceLabel()`
+  - `retirement.ts` — Shared retired-provider notice; never expose retired sources as active connection choices
   - `refresh.ts` — Per-connection distributed refresh lease, reread current credentials under the lease, preserve identities, and fence persistence against lease expiry/reconnects; diagnostics use the same path
   - `http.ts` — Bounded jittered retries for idempotent reads only, typed HTTP status/backoff, honor short Retry-After or defer long backoff; never automatically replay OAuth POSTs
 - `/lib/training/` — Core training logic
@@ -139,7 +137,8 @@ This ensures future sessions always have accurate context. Small, incremental up
 - Connection status is constrained to `active`, `expired`, `error` or `deregistered`; Garmin deregistration must persist before its delivery is acknowledged.
 - Garmin quarantine records remain `processed=false` but are excluded from actionable polling. `classify_garmin_backlog` performs bounded, skip-locked classification; never assign unmatched records using a guessed/legacy owner. Apple retries also stop at eight attempts; a corrected raw upload resets its attempts through the existing queue trigger.
 - `fitness_operation_leases` and `email_deliveries` are service-only operational tables, intentionally inaccessible to browser/anonymous roles. Completion RPCs verify ownership and commit atomically. Never log frozen email payloads or store them after confirmed delivery.
-- `fitness_provider_syncs` is service-only Strava attempt/success/backoff metadata. Empty successful snapshots establish observed inactivity; failed snapshots establish neither coverage nor success. Complete-day coverage changes invalidate cached plans. Strava daily aggregates replace that provider's prior snapshot, while incremental Garmin/Apple wellness retains partial-merge semantics.
+- Strava is retired: OAuth/sync URLs return 410, no scheduler or active adapter remains, and new connections/deliveries are database-fenced. `user_profiles.strava_retired_at` preserves the transition notice; retired-only users must connect a supported source before new plans. Keep historical provider/provenance values and applied migrations. Never relabel old Strava data as Garmin.
+- Complete-day coverage changes invalidate cached plans; incremental Garmin/Apple wellness retains partial-merge semantics.
 - Canonical source tables: `fitness_source_records` uniquely keys `(user_id, provider, kind, source_id)` and records field observation times; `fitness_data_state` versions cache inputs; `fitness_sync_coverage` records fully observed activity dates. Historical merged values are explicitly `legacy`, not invented provider provenance.
 - `plan_history` is the authoritative per-user/week snapshot with `input_version`; `generated_plans` is a compatibility cache. Canonical/config/connection changes invalidate it via revision triggers.
 - Apple raw tables are a durable outbox: corrections requeue automatically, `canonical_processed` becomes true only after ingestion, and failed uploads retain `canonical_error`/attempts/backoff. Garmin uses `processing_status` to distinguish processed, failed, pending and intentionally ignored epochs.
@@ -199,7 +198,7 @@ This ensures future sessions always have accurate context. Small, incremental up
 3. Check browser console for errors
 4. For DB changes: verify RLS policies work
 
-Integration points: Garmin OAuth, Strava OAuth, email delivery, webhook processing.
+Integration points: Garmin OAuth, Apple Health uploads, email delivery, webhook processing.
 
 CI (`.github/workflows/ci.yml`) runs locked installs, noninteractive ESLint, type-check, all regressions and a production build on Node 24 without production credentials. Run `npm run lint`, `npm run typecheck`, `npm test -- --silent`, and `npm run build`. Legacy JSX typography and new React compiler effect/immutability diagnostics are warnings pending a separate UI cleanup; core hook and Next correctness rules remain enforced. The build intentionally uses webpack rather than changing bundlers during the framework upgrade.
 
@@ -209,4 +208,4 @@ The scheduler also checks `/api/cron/data-health` and opens one deduplicated ope
 
 Email recap ranges follow calendar weeks, but include only activities available by send time. Show the UTC data cutoff explicitly; a Sunday-morning email cannot include later Sunday uploads. Email retry lookups use `email_history.sent_at` (there is no `created_at` column).
 
-The scheduler independently calls `/api/cron/sync-strava` before its source-health check. This endpoint requires the exact configured cron bearer credential and returns counts only; `force=true` bypasses backoff/due time but never an active claim. Missing successful Strava syncs beyond 48 hours and recorded sync failures alert for reporting-enabled accounts; an old workout date alone does not. This job never sends email. Defer remaining connections when the bounded worker budget is exhausted rather than truncating the account list.
+The scheduler does not call retired provider endpoints. Old Strava OAuth and sync URLs are 410 tombstones, not authenticated jobs or reconnection instructions. Do not restore them or infer current data access from historical email labels.
