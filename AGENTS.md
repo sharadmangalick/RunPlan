@@ -124,6 +124,7 @@ This ensures future sessions always have accurate context. Small, incremental up
 - `/lib/mobile/auth.ts` — Bearer token auth helper for mobile endpoints
 - `/app/dashboard/page.tsx` — Dynamic server wrapper; `DashboardClient.tsx` is the dashboard client component (query-string hooks cannot be statically prerendered)
 - `/app/page.tsx` — Landing page
+- `/app/opengraph-image.tsx` — Social preview image uses the Node.js runtime; its renderer exceeds the Hobby Edge Function size cap after the Next.js upgrade
 
 ### Database (Supabase)
 - Always use Supabase client, never raw SQL
