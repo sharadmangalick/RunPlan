@@ -161,6 +161,7 @@ interface DomainDatabase {
           sent_at: string
           status: 'sent' | 'failed'
           error_message: string | null
+          message_type: string | null
         }
         Insert: {
           id?: string
@@ -169,6 +170,7 @@ interface DomainDatabase {
           sent_at?: string
           status?: 'sent' | 'failed'
           error_message?: string | null
+          message_type?: string | null
         }
         Update: {
           id?: string
@@ -177,6 +179,7 @@ interface DomainDatabase {
           sent_at?: string
           status?: 'sent' | 'failed'
           error_message?: string | null
+          message_type?: string | null
         }
       }
       oauth_attempts: {

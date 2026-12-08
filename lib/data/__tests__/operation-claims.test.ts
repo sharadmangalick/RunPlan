@@ -7,6 +7,7 @@ const connection = '00000000-0000-0000-0000-000000000002'
 const owner = '00000000-0000-0000-0000-000000000003'
 const other = '00000000-0000-0000-0000-000000000004'
 let db:PGlite
+let legacyUpgrade:{ history:unknown[]; deliveries:unknown[] }
 const claim = (key:string, id = owner) => db.query<{ acquired:boolean }>('SELECT acquire_fitness_lease($1,$2) AS acquired',[key,id])
 
 beforeAll(async () => {
@@ -17,6 +18,14 @@ beforeAll(async () => {
     CREATE TABLE email_history(id UUID DEFAULT gen_random_uuid(),user_id UUID,platform TEXT CHECK (platform IN ('garmin','strava','system')),status TEXT,error_message TEXT,sent_at TIMESTAMPTZ);
     GRANT USAGE ON SCHEMA public TO anon,authenticated,service_role;`)
   await db.exec(readFileSync(new URL('../../../supabase/migrations/20261208030000_delivery_and_refresh_claims.sql',import.meta.url),'utf8'))
+  await db.query('INSERT INTO auth.users VALUES ($1)',[user])
+  await db.query("INSERT INTO email_deliveries(user_id,delivery_key,platform,payload,first_attempt_at) VALUES ($1,'weekly-legacy-key','garmin','{\"html\":\"frozen\"}','2026-12-07T10:00:00Z')",[user])
+  await db.query("INSERT INTO email_history(user_id,platform,status,error_message) VALUES ($1,'system','sent','nudge_connect_platform'),($1,'garmin','sent',NULL)",[user])
+  await db.exec(readFileSync(new URL('../../../supabase/migrations/20261208120000_unified_email_delivery.sql',import.meta.url),'utf8'))
+  legacyUpgrade = {
+    history:(await db.query('SELECT platform,message_type FROM email_history ORDER BY platform')).rows,
+    deliveries:(await db.query('SELECT delivery_key,payload,message_type FROM email_deliveries')).rows,
+  }
 },30000)
 beforeEach(async () => {
   await db.exec('RESET ROLE; DELETE FROM fitness_operation_leases; DELETE FROM email_deliveries; DELETE FROM email_history; DELETE FROM platform_connections; DELETE FROM auth.users;')
@@ -26,6 +35,25 @@ beforeEach(async () => {
 afterAll(async () => { await db?.close() })
 
 describe('distributed operation claims', () => {
+  it('preserves frozen legacy weekly claims and classifies only explicit old message markers',() => {
+    expect(legacyUpgrade.history).toEqual([{ platform:'garmin',message_type:null },{ platform:'system',message_type:'nudge_connect_platform' }])
+    expect(legacyUpgrade.deliveries).toEqual([{ delivery_key:'weekly-legacy-key',payload:{ html:'frozen' },message_type:'weekly' }])
+  })
+  it('permits independent pending lifecycle messages but only one pending training plan',async () => {
+    for (const type of ['weekly','welcome','nudge_connect_platform'])
+      await db.query("INSERT INTO email_deliveries(user_id,delivery_key,platform,message_type,payload) VALUES ($1,$2,'garmin',$2,'{}')",[user,type])
+    await expect(db.query("INSERT INTO email_deliveries(user_id,delivery_key,platform,message_type) VALUES ($1,'first','garmin','first_week')",[user])).rejects.toThrow('one_pending_email_per_scope')
+    expect((await db.query('SELECT id FROM email_deliveries')).rows).toHaveLength(3)
+  })
+  it('requires the matching message-scoped lease and records its receipt/history atomically once',async () => {
+    await claim(`email:${user}`)
+    const row = (await db.query<{ id:string }>("INSERT INTO email_deliveries(user_id,delivery_key,platform,message_type,payload) VALUES ($1,'welcome','system','welcome','{}') RETURNING id",[user])).rows[0]
+    await expect(db.query('SELECT complete_fitness_email($1,$2,$3)',[row.id,owner,'receipt'])).rejects.toThrow('lease expired or replaced')
+    await claim(`email:welcome:${user}`)
+    for (let i=0;i<2;i++) await db.query('SELECT complete_fitness_email($1,$2,$3)',[row.id,owner,'receipt'])
+    expect((await db.query('SELECT message_type,status FROM email_history')).rows).toEqual([{ message_type:'welcome',status:'sent' }])
+    expect((await db.query('SELECT payload FROM email_deliveries')).rows).toEqual([{ payload:null }])
+  })
   it('grants one owner, permits expiry takeover, and fences stale owners', async () => {
     const key = `oauth:${connection}`
     const outcomes = await Promise.all([claim(key),claim(key,other)])

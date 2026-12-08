@@ -95,9 +95,12 @@ export default function OnboardingFlow({
       trackOnboardingCompleted()
       await updateOnboardingStatus('completed')
 
-      // Send first week training email (fire-and-forget)
+      // Keep the request alive across navigation; pending deliveries are recovered by the scheduler.
       fetch('/api/send-first-week-email', {
         method: 'POST',
+        keepalive: true,
+      }).then(response => {
+        if (!response.ok) throw new Error(`First week email request failed (${response.status})`)
       }).catch(err => {
         console.error('Failed to send first week email:', err)
       })

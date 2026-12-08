@@ -6,7 +6,7 @@
  */
 
 export function generateWelcomeEmailHtml(userName: string, dashboardUrl: string): string {
-  const displayName = userName || 'Runner'
+  const displayName = (userName || 'Runner').replace(/[&<>"']/g,char => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[char] || char)
 
   return `<!DOCTYPE html>
 <html>

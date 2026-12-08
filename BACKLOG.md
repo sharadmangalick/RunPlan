@@ -2,7 +2,7 @@
 
 This file tracks ideas and features discussed but not yet implemented. Items are organized by priority tier and include context to help decide what to work on next.
 
-Last Updated: 2026-12-07
+Last Updated: 2026-12-08
 
 ---
 
@@ -17,8 +17,8 @@ The correctness rollout now adds transactional, correction-aware source imports 
 Prioritize the remaining reliability work before iOS or speed-work expansion:
 - **Source-level freshness and alerting:** implemented private source diagnostics separating delivery, ingestion and activity timestamps, overdue-ingestion/freshness checks and deduplicated operational GitHub alerts. Optional future improvement: a graphical source-status dashboard.
 - **Operational ingestion visibility:** implemented transactional batched Garmin recovery, noise classification, bounded retries, retained quarantines and verified reconnect requeueing. Intensity epochs no longer starve real measurements; fitness-age-only events are explicitly ignored. Keep new quarantines under review and never guess identity mappings.
-- **Email delivery operations:** authenticated manual targets, distributed send claims, frozen Resend idempotency keys and atomic receipt/history are implemented. Add an operator reconciliation UI for ambiguous sends outside the safe retry window; offer Monday delivery for a complete recap.
-- **Dependency maintenance:** upgraded to supported Next.js 16 / React 19 / Node 24 and maintained Supabase SSR, with CI regression gates. Keep supported patches current and address remaining legacy UI lint warnings separately.
+- **Email delivery operations:** unified weekly/first-week, welcome/admin, onboarding-nudge and migration mail behind typed distributed claims, frozen Resend keys and atomic receipt/history. Independent scheduled recovery respects training opt-out and holds changed recipients/ambiguous old claims for review. Welcome triggers verify authoritative recent registrations; all server-side notification work is awaited or hosted with `after()`. Add an operator reconciliation UI for ambiguous sends outside the safe retry window; offer Monday delivery for a complete recap.
+- **Dependency maintenance:** upgraded to supported Next.js 16 / React 19 / Node 24 and maintained Supabase SSR, with CI regression gates. Removed the obsolete Resend SDK and its 68-package dependency subtree; one bounded HTTP transport now handles all mail. Keep supported patches current and address remaining legacy UI lint warnings separately.
 - **Connection operations:** cross-request OAuth refreshes are serialized and fenced against reconnects; provider reads now have bounded backoff and canonical reads paginate. Next add source-specific freshness dashboards and reconnect notifications.
 - **Apple sign-in maintenance:** verify the documented 2026-11-19 client-secret expiry was rotated; the old backlog reminder does not establish current production secret validity.
 

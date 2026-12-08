@@ -7,7 +7,7 @@ import { generateTrainingInsights } from '@/lib/training/insights'
 import { calculateUpdatedBaseline } from '@/lib/training/mileage-calculator'
 import { getCanonicalData } from '@/lib/data'
 import { authorizeEmailTrigger } from '@/lib/auth/email-trigger'
-import { deliverWeeklyEmail, resumeWeeklyEmail } from '@/lib/emails/delivery'
+import { deliverWeeklyEmail, resumeWeeklyEmail, PLAN_EMAIL_HISTORY_FILTER } from '@/lib/emails/delivery'
 import type { TrainingConfig, UserProfile, PlatformConnection } from '@/lib/database.types'
 import type { DistanceUnit } from '@/lib/platforms/interface'
 import { RACE_NAMES } from '@/lib/training/constants'
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { data:pendingDeliveries,error:pendingError } = await supabase.from('email_deliveries').select('user_id')
-      .in('user_id',userIds).eq('status','pending')
+      .in('user_id',userIds).eq('status','pending').in('message_type',['weekly','first_week'])
     if (pendingError) throw new Error(`Pending email lookup failed: ${pendingError.message}`)
     const pendingUserIds = new Set((pendingDeliveries || []).map(delivery => delivery.user_id))
 
@@ -101,10 +101,7 @@ export async function POST(request: NextRequest) {
     }
 
     const results = {
-      sent: 0,
-      failed: 0,
-      skipped: 0,
-      errors: [] as string[],
+      sent:0,skipped:0,failed:0,errors:[] as string[],
     }
 
     // Deduplication: check which users already received an email in the last 23 hours
@@ -114,6 +111,7 @@ export async function POST(request: NextRequest) {
       .select('user_id')
       .in('user_id', userIds)
       .eq('status', 'sent')
+      .or(PLAN_EMAIL_HISTORY_FILTER)
       .gte('sent_at', twentyThreeHoursAgo)
 
     if (recentEmailsError) throw new Error(`Email history lookup failed: ${recentEmailsError.message}`)
@@ -278,8 +276,6 @@ export async function POST(request: NextRequest) {
         const emailHtml = generateEmailHtml(profile, config, analysis, plan, platformData, goalsUrl, connection.platform as 'garmin', distanceUnit, adaptations.insights, trainingInsights)
         const emailSubject = generateEmailSubject(config,profile.timezone)
 
-        // Send email via Resend
-        // Note: Using Resend's test domain. For production, verify your own domain in Resend.
         console.log(`Sending email to: ${profile.email}`)
         console.log(`Subject: ${emailSubject}`)
 
