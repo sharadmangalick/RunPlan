@@ -109,7 +109,7 @@ function readBodyBatteryFromStress(p: StressWebhookPayload): {
   let high: number | undefined
   let low: number | undefined
   if (bbValues && typeof bbValues === 'object') {
-    const vals = Object.values(bbValues).filter((v): v is number => typeof v === 'number' && v > 0)
+    const vals = Object.values(bbValues).filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100)
     if (vals.length > 0) {
       high = Math.max(...vals)
       low = Math.min(...vals)
@@ -168,8 +168,8 @@ function normalizeWebhookActivity(p: ActivityWebhookPayload): Activity | null {
     date: new Date(p.startTimeInSeconds * 1000),
     type: normalizeActivityType((p.activityType || 'other').toLowerCase()),
     name: p.activityName || 'Activity',
-    distance_miles: Math.round(distanceMiles * 100) / 100,
-    duration_minutes: Math.round(durationMinutes * 10) / 10,
+    distance_miles: distanceMiles,
+    duration_minutes: durationMinutes,
     avg_pace_per_mile: formatPace(durationMinutes, distanceMiles),
     avg_hr: p.averageHeartRateInBeatsPerMinute,
     max_hr: p.maxHeartRateInBeatsPerMinute,
@@ -280,7 +280,7 @@ export function normalizeWebhookDeliveries(webhooks: Array<{ webhook_type: strin
           dailySummaries.push({
             date,
             steps: p.steps,
-            total_distance_miles: p.distanceInMeters ? metersToMiles(p.distanceInMeters) : undefined,
+            total_distance_miles: p.distanceInMeters != null ? metersToMiles(p.distanceInMeters) : undefined,
             active_calories: p.activeKilocalories,
             total_calories: p.bmrKilocalories != null && p.activeKilocalories != null ? p.bmrKilocalories + p.activeKilocalories : undefined,
             sedentary_minutes: undefined,
@@ -288,7 +288,7 @@ export function normalizeWebhookDeliveries(webhooks: Array<{ webhook_type: strin
             vigorous_minutes: p.vigorousIntensityDurationInSeconds != null
               ? Math.round(p.vigorousIntensityDurationInSeconds / 60)
               : undefined,
-            stress_level: p.averageStressLevel,
+            stress_level: p.averageStressLevel != null && p.averageStressLevel >= 0 && p.averageStressLevel <= 100 ? p.averageStressLevel : undefined,
           })
         }
 

@@ -11,6 +11,18 @@ export interface IngestionResult {
 
 type SourceCandidate = ActivityCandidate | DailyMetricsCandidate
 
+export function serializeFitnessCandidate(record: SourceCandidate) {
+  const source_id = 'source_activity_id' in record ? record.source_activity_id : record.date
+  const { provider: _provider, ...measurements } = record
+  const data = 'start_time' in measurements ? { ...measurements,start_time:measurements.start_time.toISOString() } : measurements
+  for (const value of Object.values(data)) {
+    if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('Non-finite measurement')
+    if (typeof value === 'number' && value < 0) throw new Error('Negative measurement')
+  }
+  if (!Object.values(data).some(value => typeof value === 'number')) throw new Error('No measured values')
+  return { source_id,data }
+}
+
 async function ingestSources(
   supabase: SupabaseClient,
   userId: string,
@@ -24,13 +36,7 @@ async function ingestSources(
     const sourceId = 'source_activity_id' in record ? record.source_activity_id : record.date
     try {
       if (record.provider !== provider) throw new Error('Source provider does not match import provider')
-      const { provider: _provider, ...measurements } = record
-      const data = 'start_time' in measurements
-        ? { ...measurements, start_time: measurements.start_time.toISOString() }
-        : measurements
-      for (const value of Object.values(data)) {
-        if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('Non-finite measurement')
-      }
+      const { data } = serializeFitnessCandidate(record)
       // Matching, source upsert, field selection, and cache invalidation commit together.
       const { data: outcome, error } = await supabase.rpc('upsert_fitness_source', {
         p_user_id: userId,
@@ -39,7 +45,7 @@ async function ingestSources(
         p_source_id: sourceId,
         p_data: data,
         ...(observedAt ? { p_observed_at: observedAt } : {}),
-      })
+      }).abortSignal(AbortSignal.timeout(20000))
       if (error) throw new Error(error.message)
       if (!outcome || !['inserted', 'merged', 'skipped'].includes(outcome.action)) {
         throw new Error('Invalid ingestion transaction response')

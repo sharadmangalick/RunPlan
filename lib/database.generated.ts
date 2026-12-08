@@ -567,6 +567,7 @@ export type Database = {
           processed: boolean | null
           processed_at: string | null
           processing_status: string
+          quarantine_reason: string | null
           updated_at: string | null
           user_id: string | null
           webhook_type: string
@@ -583,6 +584,7 @@ export type Database = {
           processed?: boolean | null
           processed_at?: string | null
           processing_status?: string
+          quarantine_reason?: string | null
           updated_at?: string | null
           user_id?: string | null
           webhook_type: string
@@ -598,6 +600,7 @@ export type Database = {
           processed?: boolean | null
           processed_at?: string | null
           processing_status?: string
+          quarantine_reason?: string | null
           updated_at?: string | null
           user_id?: string | null
           webhook_type?: string
@@ -1033,14 +1036,54 @@ export type Database = {
         Args: { p_key: string; p_owner: string; p_seconds?: number }
         Returns: boolean
       }
+      classify_garmin_backlog: { Args: { p_limit?: number }; Returns: Json }
+      classify_garmin_backlog_records: {
+        Args: { p_limit?: number }
+        Returns: Json
+      }
       complete_fitness_email: {
         Args: { p_delivery_id: string; p_owner: string; p_provider_id: string }
         Returns: undefined
+      }
+      fitness_ingestion_health: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       fitness_provider_rank: {
         Args: { field: string; provider: string }
         Returns: number
       }
+      get_pending_garmin_batch: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          created_at: string | null
+          error_message: string | null
+          garmin_user_id: string
+          id: string
+          next_attempt_at: string
+          payload: NonNullable<Json>
+          processed: boolean | null
+          processed_at: string | null
+          processing_status: string
+          quarantine_reason: string | null
+          updated_at: string | null
+          user_id: string | null
+          webhook_type: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "garmin_webhook_deliveries"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      ignore_unavailable_garmin_stress: {
+        Args: { p_ids?: string[]; p_limit: number }
+        Returns: number
+      }
+      ingest_garmin_batch: { Args: { p_items: Json }; Returns: Json }
+      ingest_garmin_batch_records: { Args: { p_items: Json }; Returns: Json }
       release_fitness_lease: {
         Args: { p_key: string; p_owner: string }
         Returns: undefined

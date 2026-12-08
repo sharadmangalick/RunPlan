@@ -32,7 +32,15 @@ jobs:
             --header "Authorization: Bearer $CRON_SECRET" \
             --output "$RUNNER_TEMP/ingestion.json" \
             https://fitness-weekly-email.vercel.app/api/cron/process-garmin-webhooks
-          python3 -c 'import json,os; r=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"ingestion.json"))); print({k:r[k] for k in ("processed","ignored","failed") if k in r})'
+          python3 -c 'import json,os; r=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"ingestion.json"))); print({k:r[k] for k in ("processed","ignored","failed","quarantined") if k in r})'
+      - name: Verify source freshness and canonical ingestion
+        shell: bash
+        run: |
+          curl --silent --show-error --max-time 60 \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            --output "$RUNNER_TEMP/health.json" \
+            https://fitness-weekly-email.vercel.app/api/cron/data-health
+          python3 -c 'import json,os; r=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"health.json"))); print(r); assert r.get("healthy") is True, "Fitness data needs attention"'
 
   email:
     if: vars.FITNESS_SCHEDULER_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.run_email)
@@ -50,3 +58,22 @@ jobs:
             --output "$RUNNER_TEMP/delivery.json" \
             https://fitness-weekly-email.vercel.app/api/cron/send-emails
           python3 -c 'import json,os; r=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"delivery.json"))).get("results",{}); print({k:r[k] for k in ("sent","skipped","failed") if k in r}); assert not r.get("failed"), "Weekly delivery reported failures"'
+
+  alert:
+    needs: [ingest, email]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Open one actionable operational alert
+        shell: bash
+        run: |
+          title='[Automated] Fitness data needs attention'
+          existing=$(gh issue list --state open --search '"[Automated] Fitness data needs attention" in:title' --json number,title --jq 'map(select(.title == "[Automated] Fitness data needs attention"))[0].number // empty')
+          if [ -z "$existing" ]; then
+            gh issue create --title "$title" --body "A scheduled ingestion, source-freshness, or weekly delivery check failed. Review the [workflow run](https://github.com/$GH_REPO/actions/runs/${{ github.run_id }}) and the authenticated /api/admin/data-health endpoint. Quarantined payloads remain private and must not be copied into this issue."
+          fi
