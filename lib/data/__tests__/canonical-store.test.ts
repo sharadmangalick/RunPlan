@@ -3,6 +3,12 @@ import { createClient } from '@supabase/supabase-js'
 import { getUnifiedPlatformData } from '../fetch'
 
 describe('health-only canonical reads', () => {
+  it('keeps activity heart rate without inventing a resting heart rate',async () => {
+    const fetch = vi.fn(async (input:RequestInfo | URL) => new Response(JSON.stringify(String(input).includes('canonical_daily_metrics')
+      ? [{ date:'2026-12-06',resting_hr:null,avg_hr:140,max_hr:165 }] : [])))
+    const db = createClient('https://example.supabase.co','test',{ global:{ fetch } })
+    expect((await getUnifiedPlatformData(db,'user',30)).heartRate[0]).toMatchObject({ avg_hr:140,max_hr:165,resting_hr:undefined })
+  })
   it('reads past the first page with stable activity ordering and surfaces later-page failures', async () => {
     const rows = Array.from({ length:501 },(_,index) => ({ id:String(index),start_time:'2026-12-01T10:00:00Z',activity_type:'walk',duration_seconds:60,distance_meters:100 }))
     let fail = false

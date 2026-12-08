@@ -44,6 +44,7 @@ export interface StravaActivity {
   max_heartrate?: number
   average_cadence?: number
   kilojoules?: number
+  calories?: number // Metabolic kilocalories, when supplied; cycling kilojoules are mechanical work.
   has_heartrate: boolean
 }
 
@@ -217,7 +218,7 @@ export async function refreshAccessToken(refreshToken: string): Promise<StravaTo
 export class StravaClient {
   private accessToken: string
 
-  constructor(accessToken: string) {
+  constructor(accessToken: string, private signal?: AbortSignal) {
     this.accessToken = accessToken
   }
 
@@ -228,7 +229,7 @@ export class StravaClient {
     const response = await providerFetch('Strava',`${STRAVA_API_BASE}${endpoint}`, {
       ...options,
       cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
+      signal: this.signal,
       headers: {
         Authorization: `Bearer ${this.accessToken}`,
         ...options.headers,
@@ -294,8 +295,8 @@ export class StravaClient {
   /**
    * Fetch activities for the last N days
    */
-  async fetchActivitiesForDays(days: number): Promise<StravaActivity[]> {
-    const now = Math.floor(Date.now() / 1000)
+  async fetchActivitiesForDays(days: number, snapshotAt = new Date()): Promise<StravaActivity[]> {
+    const now = Math.floor(snapshotAt.getTime() / 1000)
     const daysAgo = now - (days * 24 * 60 * 60)
 
     const allActivities: StravaActivity[] = []

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getGarminSyncData } from '@/lib/platforms/garmin/sync'
-import { getStravaSyncData } from '@/lib/platforms/strava/sync'
+import { syncStravaConnection } from '@/lib/platforms/strava/sync'
 import { ingestPlatformData } from './fetch'
 import { DEFAULT_TIME_ZONE, localDate } from '@/lib/dates'
 
@@ -12,9 +12,11 @@ export async function syncUserFitnessData(supabase: SupabaseClient, userId: stri
   if (error) throw new Error(`Failed to load fitness connections: ${error.message}`)
   for (const connection of connections || []) {
     if (connection.platform !== 'garmin' && connection.platform !== 'strava') continue
-    const data = connection.platform === 'garmin'
-      ? await getGarminSyncData(supabase,userId,connection,timeZone)
-      : await getStravaSyncData(supabase,userId,connection,timeZone)
+    if (connection.platform === 'strava') {
+      await syncStravaConnection(supabase,userId,connection,timeZone)
+      continue
+    }
+    const data = await getGarminSyncData(supabase,userId,connection,timeZone)
     await ingestPlatformData({ supabase,userId,provider:connection.platform,platformData:data })
     if (data.coverage?.completeDates.length) {
       const { error:coverageError } = await supabase.from('fitness_sync_coverage').upsert(data.coverage.completeDates.map(date => ({ user_id:userId,provider:connection.platform,date })),{ onConflict:'user_id,provider,date' })

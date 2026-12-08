@@ -31,9 +31,12 @@ import {
   StravaClient,
   getStravaAuthUrl,
 } from './client'
+import { DEFAULT_TIME_ZONE, localDate } from '@/lib/dates'
 
 export class StravaAdapter implements FitnessPlatform {
   readonly name: PlatformName = 'strava'
+
+  constructor(private timeZone = DEFAULT_TIME_ZONE, private signal?: AbortSignal) {}
 
   /**
    * Get the OAuth authorization URL
@@ -108,35 +111,44 @@ export class StravaAdapter implements FitnessPlatform {
    * Convert Strava activity to normalized Activity
    */
   private normalizeActivity(raw: StravaActivity): Activity {
-    const distanceMiles = metersToMiles(raw.distance || 0)
-    const durationMinutes = secondsToMinutes(raw.moving_time || 0)
+    const date = new Date(raw.start_date)
+    if (!Number.isSafeInteger(raw.id) || raw.id <= 0 || !Number.isFinite(date.getTime())
+      || !Number.isFinite(raw.distance) || raw.distance < 0 || !Number.isFinite(raw.moving_time) || raw.moving_time < 0) {
+      throw new Error('Invalid Strava activity identity, date, distance or duration')
+    }
+    for (const value of [raw.total_elevation_gain,raw.calories,raw.average_cadence,raw.average_heartrate,raw.max_heartrate]) {
+      if (value != null && (!Number.isFinite(value) || value < 0)) throw new Error('Invalid Strava activity measurement')
+    }
+    const distanceMiles = metersToMiles(raw.distance)
+    const durationMinutes = secondsToMinutes(raw.moving_time)
+    const type = normalizeActivityType(raw.type)
 
     return {
       id: raw.id.toString(),
-      date: new Date(raw.start_date),
-      type: normalizeActivityType(raw.type),
+      date,
+      type,
       name: raw.name || 'Activity',
-      distance_miles: Math.round(distanceMiles * 100) / 100,
-      duration_minutes: Math.round(durationMinutes * 10) / 10,
+      distance_miles: distanceMiles,
+      duration_minutes: durationMinutes,
       avg_pace_per_mile: formatPace(durationMinutes, distanceMiles),
-      avg_hr: raw.average_heartrate,
-      max_hr: raw.max_heartrate,
-      elevation_gain_ft: raw.total_elevation_gain
-        ? Math.round(raw.total_elevation_gain * 3.28084)
+      avg_hr: raw.average_heartrate || undefined,
+      max_hr: raw.max_heartrate || undefined,
+      elevation_gain_ft: raw.total_elevation_gain != null
+        ? raw.total_elevation_gain * 3.28084
         : undefined,
-      calories: raw.kilojoules ? Math.round(raw.kilojoules * 0.239006) : undefined,
-      avg_cadence: raw.average_cadence ? Math.round(raw.average_cadence * 2) : undefined,
+      calories: raw.calories,
+      avg_cadence: raw.average_cadence != null ? raw.average_cadence * (type === 'run' ? 2 : 1) : undefined,
     }
   }
 
   /**
    * Fetch activities
    */
-  async getActivities(tokens: PlatformTokens, days: number): Promise<Activity[]> {
+  async getActivities(tokens: PlatformTokens, days: number, snapshotAt = new Date()): Promise<Activity[]> {
     const stravaTokens = tokens as StravaTokens
 
     if (!this.isTokenValid(stravaTokens)) throw new Error('Strava tokens must be refreshed and persisted before reading activities')
-    const rawActivities = await new StravaClient(stravaTokens.access_token).fetchActivitiesForDays(days)
+    const rawActivities = await new StravaClient(stravaTokens.access_token,this.signal).fetchActivitiesForDays(days,snapshotAt)
     return rawActivities.map((raw) => this.normalizeActivity(raw))
   }
 
@@ -167,7 +179,7 @@ export class StravaAdapter implements FitnessPlatform {
 
     for (const activity of activities) {
       if (activity.avg_hr || activity.max_hr) {
-        const dateStr = activity.date.toISOString().split('T')[0]
+        const dateStr = localDate(activity.date,this.timeZone)
         const existing = hrByDate.get(dateStr) || { avgHr: [], maxHr: [] }
 
         if (activity.avg_hr) existing.avgHr.push(activity.avg_hr)
@@ -177,16 +189,13 @@ export class StravaAdapter implements FitnessPlatform {
       }
     }
 
-    // Convert to HeartRateData array — resting_hr intentionally set to 0
-    // so it gets filtered out by the analyzer (resting_hr > 0 check)
     const result: HeartRateData[] = []
     hrByDate.forEach((data, date) => {
-      if (data.avgHr.length > 0) {
+      if (data.avgHr.length > 0 || data.maxHr.length > 0) {
         result.push({
           date,
-          resting_hr: 0, // Strava cannot measure resting HR — do not report
           max_hr: data.maxHr.length > 0 ? Math.max(...data.maxHr) : undefined,
-          avg_hr: Math.round(data.avgHr.reduce((a, b) => a + b, 0) / data.avgHr.length),
+          avg_hr: data.avgHr.length > 0 ? Math.round(data.avgHr.reduce((a, b) => a + b, 0) / data.avgHr.length) : undefined,
         })
       }
     })
@@ -210,14 +219,16 @@ export class StravaAdapter implements FitnessPlatform {
 
     // Aggregate activity data by date
     for (const activity of activities) {
-      const dateStr = activity.date.toISOString().split('T')[0]
-      const existing: DailySummary = summaryByDate.get(dateStr) || { date: dateStr }
+      const dateStr = localDate(activity.date,this.timeZone)
+      const existing = summaryByDate.get(dateStr)
 
       if (existing) {
         existing.total_distance_miles = (existing.total_distance_miles || 0) + activity.distance_miles
-        existing.active_calories = (existing.active_calories || 0) + (activity.calories || 0)
+        existing.active_calories = existing.active_calories != null && activity.calories != null
+          ? existing.active_calories + activity.calories : undefined
         existing.active_minutes = (existing.active_minutes || 0) + activity.duration_minutes
-        summaryByDate.set(dateStr, existing)
+      } else {
+        summaryByDate.set(dateStr,{ date:dateStr,total_distance_miles:activity.distance_miles,active_minutes:activity.duration_minutes,active_calories:activity.calories })
       }
     }
 
@@ -227,8 +238,8 @@ export class StravaAdapter implements FitnessPlatform {
   /**
    * Fetch all available data
    */
-  async getAllData(tokens: PlatformTokens, days: number): Promise<AllPlatformData> {
-    const activities = await this.getActivities(tokens, days)
+  async getAllData(tokens: PlatformTokens, days: number, snapshotAt = new Date()): Promise<AllPlatformData> {
+    const activities = await this.getActivities(tokens, days,snapshotAt)
     const heartRate = this.heartRateFromActivities(activities)
     const dailySummaries = this.summariesFromActivities(activities)
 

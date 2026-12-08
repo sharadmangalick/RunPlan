@@ -61,10 +61,14 @@ export interface SleepData {
 
 export interface HeartRateData {
   date: string  // YYYY-MM-DD
-  resting_hr: number
+  resting_hr?: number
   max_hr?: number
   avg_hr?: number
   resting_hr_estimated?: boolean
+}
+
+export function hasRestingHeartRate(sample: HeartRateData): sample is HeartRateData & { resting_hr: number } {
+  return sample.resting_hr != null && sample.resting_hr > 0
 }
 
 export interface DailySummary {
@@ -218,7 +222,7 @@ export function normalizeActivityType(rawType: string): ActivityType {
 
 // Convert meters to miles
 export function metersToMiles(meters: number): number {
-  return meters * 0.000621371
+  return meters / 1609.344
 }
 
 // Convert seconds to minutes
