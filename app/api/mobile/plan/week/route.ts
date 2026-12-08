@@ -16,27 +16,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateMobileRequest, isAuthError } from '@/lib/mobile/auth'
 import { createAdminClient } from '@/lib/supabase-server'
-import { generateTrainingPlan } from '@/lib/training/planner'
-import { analyzeTrainingData } from '@/lib/training/analyzer'
-import { getUnifiedPlatformData } from '@/lib/data'
-import type { TrainingConfig } from '@/lib/database.types'
+import { getTrainingContext } from '@/lib/training/context'
+import { addCalendarDays } from '@/lib/dates'
+import { displayDistance, distanceLabel } from '@/lib/platforms/interface'
 
-const DAYS_ORDER = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
-const DAYS_DISPLAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-
-function getWeekStart(): Date {
-  const now = new Date()
-  const day = now.getDay() // 0 = Sunday
-  const diff = now.getDate() - day
-  const weekStart = new Date(now)
-  weekStart.setDate(diff)
-  weekStart.setHours(0, 0, 0, 0)
-  return weekStart
-}
-
-function formatDate(date: Date): string {
-  return date.toISOString().split('T')[0]
-}
+const DAYS_ORDER = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+const DAYS_DISPLAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 function estimateDuration(distanceMiles: number | null, workoutType: string): number | null {
   if (!distanceMiles) return null
@@ -78,32 +63,25 @@ export async function GET(request: NextRequest) {
       .from('training_configs')
       .select('*')
       .eq('user_id', auth.userId)
-      .single()
+      .maybeSingle()
 
-    if (configError || !config) {
+    if (configError) throw new Error(configError.message)
+    if (!config) {
       return NextResponse.json(
         { error: 'No training configuration found. Please complete onboarding first.' },
         { status: 400 }
       )
     }
 
-    const trainingConfig = config as TrainingConfig
-
-    // Get unified platform data from canonical store (includes all connected providers)
-    const platformData = await getUnifiedPlatformData(adminClient, auth.userId, 30)
-    const analysis = analyzeTrainingData(platformData)
-    const plan = generateTrainingPlan(trainingConfig, analysis, 'mi')
+    const { plan,weekStart,profile,inputVersion } = await getTrainingContext(adminClient,auth.userId)
 
     // Map plan days to week dates
-    const weekStart = getWeekStart()
     const days = DAYS_ORDER.map((dayName, index) => {
-      const date = new Date(weekStart)
-      date.setDate(weekStart.getDate() + index)
 
       const planDay = plan.daily_plan.find(d => d.day.toLowerCase() === dayName)
 
       return {
-        date: formatDate(date),
+        date: addCalendarDays(weekStart,index),
         day_name: DAYS_DISPLAY[index],
         workout_type: planDay?.workout_type || 'rest',
         title: planDay?.title || 'Rest',
@@ -117,10 +95,11 @@ export async function GET(request: NextRequest) {
     // Generate week summary
     const totalMiles = plan.week_summary.total_miles
     const phase = plan.week_summary.training_phase
-    const summary = `${phase.charAt(0).toUpperCase() + phase.slice(1)} phase — ${totalMiles} miles planned this week. ${plan.week_summary.focus}`
+    const summary = `${phase.charAt(0).toUpperCase() + phase.slice(1)} phase — ${displayDistance(totalMiles,profile.distance_unit)} ${distanceLabel(profile.distance_unit)} planned this week. ${plan.week_summary.focus}`
 
     return NextResponse.json({
-      week_start: formatDate(weekStart),
+      week_start: weekStart,
+      input_version: inputVersion,
       summary,
       days,
     })

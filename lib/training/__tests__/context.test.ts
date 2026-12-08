@@ -1,0 +1,47 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createClient } from '@supabase/supabase-js'
+import { getTrainingContext } from '../context'
+
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-07T16:00:00Z')) })
+afterEach(() => { vi.useRealTimers() })
+
+describe('shared versioned weekly plan', () => {
+  it('reuses one snapshot and invalidates on configuration, data, calendar day and week changes', async () => {
+    let dataRevision = 1
+    let baseline = 20
+    const history = new Map<string,Record<string,unknown>>()
+    let writes = 0
+    const fetch = vi.fn(async (input: RequestInfo | URL,init?: RequestInit) => {
+      const url = new URL(String(input))
+      const table = url.pathname.split('/').pop()
+      let data: unknown = []
+      if (init?.method === 'POST' && table === 'plan_history') {
+        const row = JSON.parse(String(init.body))
+        history.set(row.week_start_date,row); writes++
+      } else if (table === 'fitness_data_state') data = { revision:dataRevision }
+      else if (table === 'training_configs') data = { user_id:'user',goal_category:'non_race',goal_type:'maintain_fitness',goal_date:null,current_weekly_mileage:baseline,runs_per_week:4,preferred_long_run_day:'sunday',taper_weeks:3,intensity_preference:'normal',goal_time_minutes:null,custom_distance_miles:null }
+      else if (table === 'user_profiles') data = { id:'user',timezone:'America/Los_Angeles',distance_unit:'mi',preferred_platform:'garmin' }
+      else if (table === 'plan_history') data = history.get((url.searchParams.get('week_start_date') || '').replace('eq.','')) || null
+      return new Response(JSON.stringify(data),{ status:200 })
+    })
+    const db = createClient('https://example.supabase.co','test',{ global:{ fetch } })
+    const first = await getTrainingContext(db,'user')
+    const same = await getTrainingContext(db,'user')
+    expect(first.cached).toBe(false)
+    expect(same.cached).toBe(true)
+    expect(same.plan).toEqual(first.plan)
+    expect(writes).toBe(1)
+    baseline = 30
+    const reconfigured = await getTrainingContext(db,'user')
+    expect(reconfigured.cached).toBe(false)
+    expect(reconfigured.plan.week_summary.total_miles).toBeGreaterThan(first.plan.week_summary.total_miles)
+    dataRevision++
+    const corrected = await getTrainingContext(db,'user')
+    expect(corrected.inputVersion).not.toBe(reconfigured.inputVersion)
+    const tomorrow = await getTrainingContext(db,'user',{ now:new Date('2026-12-08T16:00:00Z') })
+    expect(tomorrow.cached).toBe(false)
+    const nextWeek = await getTrainingContext(db,'user',{ now:new Date('2026-12-14T16:00:00Z') })
+    expect(nextWeek.weekStart).toBe('2026-12-14')
+    expect(nextWeek.cached).toBe(false)
+  })
+})

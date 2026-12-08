@@ -9,32 +9,29 @@ import type { TrainingPlan } from '../planner'
 import type { TrainingConfig } from '../../database.types'
 import type { AllPlatformData, Activity } from '../../platforms/interface'
 import { RACE_NAMES } from '../constants'
+import { addCalendarDays, localDate, planWeekStart, DEFAULT_TIME_ZONE } from '@/lib/dates'
 
 export function getRaceName(goalType: string, goalTarget: string | null): string {
   return goalTarget || RACE_NAMES[goalType] || 'Training'
 }
 
 /**
- * Returns the Monday (local time, 00:00) of the upcoming plan week.
+ * Returns a UTC-noon calendar anchor for the user's upcoming plan Monday.
+ * This represents a date label, not a local-midnight instant.
  * - Sunday → tomorrow's Monday (email previews the next week)
  * - Mon–Sat → this week's Monday
  */
-export function getPlanWeekMonday(today: Date = new Date()): Date {
-  const dayOfWeek = today.getDay()
-  const daysFromMonday = dayOfWeek === 0 ? -1 : dayOfWeek - 1
-  const monday = new Date(today)
-  monday.setDate(today.getDate() - daysFromMonday)
-  monday.setHours(0, 0, 0, 0)
-  return monday
+export function getPlanWeekMonday(today: Date = new Date(), timeZone = DEFAULT_TIME_ZONE): Date {
+  return new Date(`${planWeekStart(today,timeZone)}T12:00:00Z`)
 }
 
-export function getWeekDates(): { start: string; end: string } {
-  const monday = getPlanWeekMonday()
+export function getWeekDates(timeZone = DEFAULT_TIME_ZONE): { start: string; end: string } {
+  const monday = getPlanWeekMonday(new Date(),timeZone)
   const sunday = new Date(monday)
-  sunday.setDate(monday.getDate() + 6)
+  sunday.setUTCDate(monday.getUTCDate() + 6)
 
-  const format = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
-  const formatEnd = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+  const format = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric',timeZone:'UTC' })
+  const formatEnd = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric',timeZone:'UTC' })
 
   return {
     start: format(monday),
@@ -45,9 +42,9 @@ export function getWeekDates(): { start: string; end: string } {
 /**
  * Calculate weeks until race
  */
-export function calculateWeeksUntilRace(goalDate: string | null): number | null {
+export function calculateWeeksUntilRace(goalDate: string | null, timeZone = DEFAULT_TIME_ZONE): number | null {
   if (!goalDate) return null
-  const today = new Date()
+  const today = new Date(`${localDate(new Date(),timeZone)}T00:00:00Z`)
   const race = new Date(goalDate)
   const diffTime = race.getTime() - today.getTime()
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
@@ -92,26 +89,25 @@ export interface PriorWeekRecap {
  * the plan itself. (The internal adaptation rules still use a rolling
  * 7-day window — that's a trend signal, not a user-facing label.)
  */
-export function buildPriorWeekRecap(platformData: AllPlatformData | null, today: Date = new Date()): PriorWeekRecap | null {
+export function buildPriorWeekRecap(platformData: AllPlatformData | null, today: Date = new Date(), timeZone = platformData?.coverage?.timeZone || DEFAULT_TIME_ZONE): PriorWeekRecap | null {
   if (!platformData || !platformData.activities || platformData.activities.length === 0) {
     return null
   }
 
   const activities = platformData.activities
 
-  const planWeekMonday = getPlanWeekMonday(today)
-  const priorWeekMonday = new Date(planWeekMonday)
-  priorWeekMonday.setDate(planWeekMonday.getDate() - 7)
-  const priorWeekSunday = new Date(planWeekMonday)
-  priorWeekSunday.setDate(planWeekMonday.getDate() - 1)
+  const planMonday = planWeekStart(today,timeZone)
+  const priorMonday = addCalendarDays(planMonday,-7)
+  const priorSunday = addCalendarDays(planMonday,-1)
 
   const lastWeekActivities = activities.filter(a => {
     const d = new Date(a.date)
-    return d >= priorWeekMonday && d < planWeekMonday && d <= today
+    const date = localDate(d,timeZone)
+    return date >= priorMonday && date < planMonday && d <= today
   })
 
-  const formatDay = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-  const weekRange = `${formatDay(priorWeekMonday)} – ${formatDay(priorWeekSunday)}`
+  const formatDay = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric',timeZone:'UTC' })
+  const weekRange = `${formatDay(priorMonday)} – ${formatDay(priorSunday)}`
 
   if (lastWeekActivities.length === 0) {
     return null
@@ -138,7 +134,7 @@ export function buildPriorWeekRecap(platformData: AllPlatformData | null, today:
   let longestRun: { distance: number; day: string } | null = null
   if (runs.length > 0) {
     const longest = runs.reduce((max, r) => r.distance_miles > max.distance_miles ? r : max)
-    const dayName = new Date(longest.date).toLocaleDateString('en-US', { weekday: 'long' })
+    const dayName = new Date(longest.date).toLocaleDateString('en-US', { weekday: 'long',timeZone })
     longestRun = { distance: longest.distance_miles, day: dayName }
   }
 

@@ -12,10 +12,12 @@ Last Updated: 2026-12-07
 
 The December Garmin investigation found that fractional cadence was rejected by integer database columns and ingestion errors were not propagated. The fix rounds integer-backed measurements, surfaces failed writes, preserves newer daily corrections, sorts health trends chronologically, and adds a visible recap cutoff.
 
+The correctness rollout now adds transactional, correction-aware source imports and field provenance; real scheduled Garmin/Apple ingestion with durable retries; shared versioned weekly plans across email/web/mobile; UTC instants and zoned weeks/send eligibility; health-only reads with freshness/estimate metadata; and coverage-aware mileage baselines. SQL-backed regression tests cover replay, ordering, rollback and user isolation.
+
 Prioritize the remaining reliability work before iOS or speed-work expansion:
 - **Source-level freshness and alerting:** record last delivery, successful ingestion, and last activity separately; distinguish a broken sync from a runner taking a break. Alert on failed cron runs and ingestion errors.
-- **Real background ingestion:** `process-garmin-webhooks` currently only logs/marks deliveries, and is not scheduled in `vercel.json`. Replace the placeholder with idempotent canonical ingestion and schedule it, rather than waiting for weekly emails to populate the store.
-- **Email scheduling and idempotency:** honor user email times/time zones, offer Monday delivery for a complete Monday-Sunday recap, and use an atomic send claim/provider idempotency key rather than only a history pre-check.
+- **Operational ingestion visibility:** scheduled canonical ingestion and retries are implemented; add dead-letter alerting, source-specific dashboards and delivery-to-ingestion latency monitoring.
+- **Email delivery idempotency:** local day/time eligibility is implemented; add an atomic send claim/provider idempotency key rather than only a history pre-check, and offer Monday delivery for a complete Monday-Sunday recap.
 - **Dependency maintenance:** `package.json` still pins Next.js 14.0.4. Plan and validate a supported-framework upgrade before expanding the mobile/API surface.
 - **Apple sign-in maintenance:** verify the documented 2026-11-19 client-secret expiry was rotated; the old backlog reminder does not establish current production secret validity.
 

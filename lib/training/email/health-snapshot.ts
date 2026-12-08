@@ -63,7 +63,7 @@ export function determineRecoveryStatus(analysis: AnalysisResults): RecoveryStat
   }
   return {
     status: 'normal',
-    message: 'Recovery within normal range',
+    message: metrics.some(metric => metric.available) ? 'No current recovery concerns detected' : 'Not enough recent measured recovery data',
     color: '#6c757d',
   }
 }
@@ -71,15 +71,14 @@ export function determineRecoveryStatus(analysis: AnalysisResults): RecoveryStat
 export function buildHealthSnapshot(analysis: AnalysisResults, platform?: 'garmin' | 'strava'): HealthMetric[] {
   const snapshot: HealthMetric[] = []
 
-  // Only show Resting HR for Garmin users — Strava cannot measure true resting HR
-  if (analysis.resting_hr.available && platform !== 'strava') {
+  if (analysis.resting_hr.available || analysis.resting_hr.estimated) {
     const changeStr = analysis.resting_hr.change
       ? `${analysis.resting_hr.change > 0 ? '+' : ''}${analysis.resting_hr.change} from baseline`
       : ''
     snapshot.push({
       metric: 'Resting HR',
       value: `${analysis.resting_hr.current || 'N/A'} bpm`,
-      detail: changeStr,
+      detail: analysis.resting_hr.estimated ? `Estimated, not used for recovery adjustments${analysis.resting_hr.freshness === 'stale' ? '; stale' : ''}` : changeStr,
       status: analysis.resting_hr.status || 'normal',
       emoji: getStatusEmoji(analysis.resting_hr.status || 'normal'),
     })
@@ -88,7 +87,7 @@ export function buildHealthSnapshot(analysis: AnalysisResults, platform?: 'garmi
   if (analysis.body_battery.available) {
     snapshot.push({
       metric: 'Body Battery',
-      value: `${analysis.body_battery.current_wake || 'N/A'} wake avg`,
+      value: `${analysis.body_battery.current_wake ?? 'N/A'} daily-high avg`,
       detail: (analysis.body_battery.trend || '').charAt(0).toUpperCase() + (analysis.body_battery.trend || '').slice(1),
       status: analysis.body_battery.status || 'normal',
       emoji: getStatusEmoji(analysis.body_battery.status || 'normal'),
@@ -96,18 +95,16 @@ export function buildHealthSnapshot(analysis: AnalysisResults, platform?: 'garmi
   }
 
   if (analysis.sleep.available) {
-    // The Sleep row in the weekly email reports on the prior week, not
-    // the full 30-day analysis window. Fall back to the 30-day stats if
-    // the user has no sleep data in the last 7 days.
+    // Missing recent readings must not be replaced with historical averages.
     const weeklyAvail = (analysis.sleep.weekly_total_nights ?? 0) > 0
-    const avg = (weeklyAvail ? analysis.sleep.weekly_avg_hours : analysis.sleep.avg_hours) ?? 0
+    const avg = weeklyAvail ? analysis.sleep.weekly_avg_hours : undefined
     const nights = (weeklyAvail
       ? analysis.sleep.weekly_under_6h_nights
-      : analysis.sleep.under_6h_nights) ?? 0
-    const detail = nights === 1 ? '1 night under 6h' : `${nights} nights under 6h`
+      : undefined) ?? 0
+    const detail = !weeklyAvail ? 'No measurements in the last 7 days' : nights === 1 ? '1 night under 6h' : `${nights} nights under 6h`
     snapshot.push({
       metric: 'Sleep',
-      value: `${avg || 'N/A'} hrs avg`,
+      value: `${avg ?? 'N/A'} hrs avg`,
       detail,
       status: analysis.sleep.status || 'normal',
       emoji: getStatusEmoji(analysis.sleep.status || 'normal'),
@@ -115,17 +112,15 @@ export function buildHealthSnapshot(analysis: AnalysisResults, platform?: 'garmi
   }
 
   if (analysis.stress.available) {
-    // Prefer last-7-days stats; fall back to the 30-day window when no
-    // dailies have landed in the last week.
     const weeklyAvail = (analysis.stress.weekly_total_days ?? 0) > 0
-    const avg = (weeklyAvail ? analysis.stress.weekly_avg : analysis.stress.avg) ?? 0
+    const avg = weeklyAvail ? analysis.stress.weekly_avg : undefined
     const elevated = (weeklyAvail
       ? analysis.stress.weekly_high_stress_days
-      : analysis.stress.high_stress_days) ?? 0
-    const detail = elevated === 1 ? '1 elevated stress day' : `${elevated} elevated stress days`
+      : undefined) ?? 0
+    const detail = !weeklyAvail ? 'No measurements in the last 7 days' : elevated === 1 ? '1 elevated stress day' : `${elevated} elevated stress days`
     snapshot.push({
       metric: 'Stress',
-      value: `${stressLabel(avg)} (${avg})`,
+      value: avg == null ? 'N/A' : `${stressLabel(avg)} (${avg})`,
       detail,
       status: analysis.stress.status || 'normal',
       emoji: getStatusEmoji(analysis.stress.status || 'normal'),

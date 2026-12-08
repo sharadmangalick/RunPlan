@@ -2,15 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createServerComponentClient } from '@supabase/auth-helpers-nextjs'
 import { createAdminClient } from '@/lib/supabase-server'
-import { decryptTokens, encryptTokens } from '@/lib/encryption'
-import { GarminAdapter } from '@/lib/platforms/garmin/adapter'
-import { StravaAdapter } from '@/lib/platforms/strava/adapter'
-import { analyzeTrainingData } from '@/lib/training/analyzer'
-import { generateTrainingPlan } from '@/lib/training/planner'
 import { generateFirstWeekEmailHtml, generateFirstWeekEmailSubject } from '@/lib/training/first-week-emailer'
 import { Resend } from 'resend'
 import type { Database, UserProfile, TrainingConfig, PlatformConnection } from '@/lib/database.types'
-import type { GarminOAuthTokens, StravaTokens, DistanceUnit } from '@/lib/platforms/interface'
+import type { DistanceUnit } from '@/lib/platforms/interface'
+import { syncUserFitnessData } from '@/lib/data/sync'
+import { getTrainingContext } from '@/lib/training/context'
+export const maxDuration = 300
 
 // Lazy initialize Resend
 let resend: Resend | null = null
@@ -86,40 +84,13 @@ export async function POST(request: NextRequest) {
 
     console.log(`Fetching data from ${connection.platform} for first week email...`)
 
-    // Fetch platform data
-    let platformData
-    if (connection.platform === 'garmin') {
-      let tokens = decryptTokens<GarminOAuthTokens>(connection.tokens_encrypted, connection.iv)
-      const adapter = new GarminAdapter()
-      if (!adapter.isTokenValid(tokens)) {
-        const refreshResult = await adapter.refreshTokens(tokens)
-        if (refreshResult.success && refreshResult.tokens) {
-          tokens = refreshResult.tokens as GarminOAuthTokens
-          const encrypted = encryptTokens(tokens)
-          await (adminClient as any).from('platform_connections').update({
-            tokens_encrypted: encrypted.tokens_encrypted,
-            iv: encrypted.iv,
-            updated_at: new Date().toISOString(),
-          }).eq('id', connection.id)
-        }
-      }
-      platformData = await adapter.getAllData(tokens, 7)
-    } else {
-      const tokens = decryptTokens<StravaTokens>(connection.tokens_encrypted, connection.iv)
-      const adapter = new StravaAdapter()
-      platformData = await adapter.getAllData(tokens, 7)
-    }
-
-    console.log(`Fetched ${platformData.activities.length} activities`)
-
-    // Analyze data
-    const analysis = analyzeTrainingData(platformData)
+    await syncUserFitnessData(adminClient,user.id)
+    const { platformData,analysis,plan } = await getTrainingContext(adminClient,user.id,{ upcomingOnSunday:false })
 
     // Get user's distance unit preference
     const distanceUnit = (profile as any).distance_unit as DistanceUnit || 'mi'
 
     // Generate full training plan
-    const plan = generateTrainingPlan(config as any, analysis, distanceUnit)
 
     // Generate email with partial week
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://runplan.fun'

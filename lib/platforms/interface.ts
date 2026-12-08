@@ -64,11 +64,12 @@ export interface HeartRateData {
   resting_hr: number
   max_hr?: number
   avg_hr?: number
+  resting_hr_estimated?: boolean
 }
 
 export interface DailySummary {
   date: string  // YYYY-MM-DD
-  steps: number
+  steps?: number
   total_distance_miles?: number
   active_calories?: number
   total_calories?: number
@@ -95,6 +96,7 @@ export interface AllPlatformData {
   dailySummaries: DailySummary[]
   vo2max?: VO2MaxData[]
   primaryDeviceName?: string  // Most frequently used device (e.g. "Garmin Forerunner 265")
+  coverage?: { completeDates: string[]; timeZone: string }
 }
 
 // Connect result

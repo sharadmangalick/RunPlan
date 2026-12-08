@@ -89,7 +89,7 @@ export function isLikelyDuplicate(
   let confidence = 0.5  // Base confidence from time match
 
   // Check distance similarity (if both have distance)
-  if (a.distance_meters && b.distance_meters) {
+  if (a.distance_meters != null && b.distance_meters != null && a.distance_meters + b.distance_meters > 0) {
     const distanceDiff = Math.abs(a.distance_meters - b.distance_meters)
     const avgDistance = (a.distance_meters + b.distance_meters) / 2
     const distancePct = distanceDiff / avgDistance
@@ -106,6 +106,9 @@ export function isLikelyDuplicate(
   const avgDuration = (a.duration_seconds + b.duration_seconds) / 2
   if (avgDuration > 0) {
     const durationPct = durationDiff / avgDuration
+    if (durationPct > DURATION_TOLERANCE_PCT) {
+      return { match: false, confidence: 0, reason: 'duration too different' }
+    }
     if (durationPct <= DURATION_TOLERANCE_PCT) {
       confidence += 0.2 * (1 - durationPct / DURATION_TOLERANCE_PCT)
     }
@@ -235,6 +238,7 @@ export interface DailyMetricsCandidate {
   active_calories: number | null
   total_calories: number | null
   resting_hr: number | null
+  resting_hr_estimated?: boolean
   avg_hr: number | null
   max_hr: number | null
   hrv: number | null

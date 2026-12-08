@@ -18,6 +18,7 @@ import type {
   AllPlatformData,
 } from '@/lib/platforms/interface'
 import { formatPace } from '@/lib/platforms/interface'
+import { DEFAULT_TIME_ZONE, localDate } from '@/lib/dates'
 
 /**
  * Fetch all canonical platform data for a user over a given number of days.
@@ -27,31 +28,36 @@ import { formatPace } from '@/lib/platforms/interface'
 export async function getCanonicalData(
   supabase: SupabaseClient,
   userId: string,
-  days: number
+  days: number,
+  timeZone = DEFAULT_TIME_ZONE,
 ): Promise<AllPlatformData> {
   const since = new Date()
   since.setDate(since.getDate() - days)
   const sinceISO = since.toISOString()
-  const sinceDate = since.toISOString().split('T')[0]
+  const sinceDate = localDate(since, timeZone)
 
   // Fetch activities and daily metrics in parallel
-  const [activitiesResult, metricsResult] = await Promise.all([
+  const [activitiesResult, metricsResult, coverageResult] = await Promise.all([
     supabase
       .from('canonical_activities')
       .select('*')
       .eq('user_id', userId)
       .gte('start_time', sinceISO)
+      .lte('start_time', new Date().toISOString())
       .order('start_time', { ascending: false }),
     supabase
       .from('canonical_daily_metrics')
       .select('*')
       .eq('user_id', userId)
       .gte('date', sinceDate)
+      .lte('date', localDate(new Date(), timeZone))
       .order('date', { ascending: true }),
+    supabase.from('fitness_sync_coverage').select('date').eq('user_id', userId).gte('date', sinceDate).order('date', { ascending: true }),
   ])
 
   if (activitiesResult.error) throw new Error(`Failed to read canonical activities: ${activitiesResult.error.message}`)
   if (metricsResult.error) throw new Error(`Failed to read canonical metrics: ${metricsResult.error.message}`)
+  if (coverageResult.error) throw new Error(`Failed to read sync coverage: ${coverageResult.error.message}`)
 
   const rawActivities = activitiesResult.data || []
   const rawMetrics = metricsResult.data || []
@@ -72,11 +78,11 @@ export async function getCanonicalData(
       avg_hr: row.avg_hr || undefined,
       max_hr: row.max_hr || undefined,
       elevation_gain_ft: row.elevation_gain_meters ? row.elevation_gain_meters * 3.28084 : undefined,
-      calories: row.active_calories || row.total_calories || undefined,
+      calories: row.active_calories ?? row.total_calories ?? undefined,
       avg_cadence: row.avg_cadence || undefined,
       perceived_exertion: row.perceived_exertion || undefined,
-      aerobic_training_effect: row.aerobic_training_effect || undefined,
-      anaerobic_training_effect: row.anaerobic_training_effect || undefined,
+      aerobic_training_effect: row.aerobic_training_effect ?? undefined,
+      anaerobic_training_effect: row.anaerobic_training_effect ?? undefined,
       device_name: row.device_name || undefined,
     }
   })
@@ -89,7 +95,7 @@ export async function getCanonicalData(
 
   for (const row of rawMetrics) {
     // Sleep data (only include if we have sleep data)
-    if (row.total_sleep_seconds) {
+    if (row.total_sleep_seconds != null) {
       sleep.push({
         date: row.date,
         total_sleep_hours: row.total_sleep_seconds / 3600,
@@ -97,7 +103,7 @@ export async function getCanonicalData(
         light_sleep_hours: (row.light_sleep_seconds || 0) / 3600,
         rem_sleep_hours: (row.rem_sleep_seconds || 0) / 3600,
         awake_hours: (row.awake_seconds || 0) / 3600,
-        sleep_score: row.sleep_score || undefined,
+        sleep_score: row.sleep_score ?? undefined,
       })
     }
 
@@ -106,27 +112,28 @@ export async function getCanonicalData(
       heartRate.push({
         date: row.date,
         resting_hr: row.resting_hr,
+        resting_hr_estimated: row.field_provenance?.resting_hr?.estimated === true || row.field_provenance?.resting_hr?.provider === 'legacy',
         max_hr: row.max_hr || undefined,
         avg_hr: row.avg_hr || undefined,
       })
     }
 
     // Daily summary
-    if (row.steps || row.active_calories || row.stress_level != null) {
+    if (['steps','active_calories','total_calories','active_minutes','vigorous_minutes','sedentary_minutes','stress_level','body_battery_high','body_battery_low','body_battery_charged','body_battery_drained','total_distance_meters'].some(field => row[field] != null)) {
       dailySummaries.push({
         date: row.date,
-        steps: row.steps || 0,
-        total_distance_miles: row.total_distance_meters ? row.total_distance_meters * 0.000621371 : undefined,
-        active_calories: row.active_calories || undefined,
-        total_calories: row.total_calories || undefined,
-        sedentary_minutes: row.sedentary_minutes || undefined,
-        active_minutes: row.active_minutes || undefined,
-        vigorous_minutes: row.vigorous_minutes || undefined,
-        stress_level: row.stress_level || undefined,
-        body_battery_high: row.body_battery_high || undefined,
-        body_battery_low: row.body_battery_low || undefined,
-        body_battery_charged: row.body_battery_charged || undefined,
-        body_battery_drained: row.body_battery_drained || undefined,
+        steps: row.steps ?? undefined,
+        total_distance_miles: row.total_distance_meters != null ? row.total_distance_meters * 0.000621371 : undefined,
+        active_calories: row.active_calories ?? undefined,
+        total_calories: row.total_calories ?? undefined,
+        sedentary_minutes: row.sedentary_minutes ?? undefined,
+        active_minutes: row.active_minutes ?? undefined,
+        vigorous_minutes: row.vigorous_minutes ?? undefined,
+        stress_level: row.stress_level ?? undefined,
+        body_battery_high: row.body_battery_high ?? undefined,
+        body_battery_low: row.body_battery_low ?? undefined,
+        body_battery_charged: row.body_battery_charged ?? undefined,
+        body_battery_drained: row.body_battery_drained ?? undefined,
       })
     }
 
@@ -163,6 +170,7 @@ export async function getCanonicalData(
     dailySummaries,
     vo2max,
     primaryDeviceName,
+    coverage: { completeDates: Array.from(new Set((coverageResult.data || []).map(row => row.date))), timeZone },
   }
 }
 
@@ -174,13 +182,8 @@ export async function hasCanonicalData(
   supabase: SupabaseClient,
   userId: string
 ): Promise<boolean> {
-  const { count, error } = await supabase
-    .from('canonical_activities')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', userId)
-    .limit(1)
-
-  if (error) throw new Error(`Failed to check canonical data: ${error.message}`)
-
-  return (count || 0) > 0
+  const results = await Promise.all(['canonical_activities','canonical_daily_metrics'].map(table =>
+    supabase.from(table).select('id').eq('user_id', userId).limit(1)))
+  for (const result of results) if (result.error) throw new Error(`Failed to check canonical data: ${result.error.message}`)
+  return results.some(result => (result.data?.length || 0) > 0)
 }

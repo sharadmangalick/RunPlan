@@ -208,7 +208,7 @@ export function computeAdaptations(
       result.insights.push({
         category: 'recovery',
         severity: 'warning',
-        message: `Body Battery wake average is ${analysis.body_battery.current_wake}, below recovery threshold. Volume reduced 15%.`,
+        message: `Body Battery daily-high average is ${analysis.body_battery.current_wake}, below recovery threshold. Volume reduced 15%.`,
         source: 'rule_2_body_battery_low',
       })
     }

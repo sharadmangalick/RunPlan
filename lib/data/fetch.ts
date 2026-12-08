@@ -13,9 +13,9 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { AllPlatformData, PlatformTokens } from '@/lib/platforms/interface'
+import type { AllPlatformData } from '@/lib/platforms/interface'
 import type { ProviderName } from './deduplication'
-import { getCanonicalData, hasCanonicalData } from './canonical-store'
+import { getCanonicalData } from './canonical-store'
 import { ingestActivities, ingestDailyMetrics } from './ingestion'
 import { activityToCandidate, dailyDataToCandidates } from './normalizers'
 import { log } from '@/lib/logging'
@@ -28,6 +28,7 @@ interface FetchAndIngestOptions {
   platformData: AllPlatformData
   /** Whether to ingest into canonical store (default: true) */
   ingest?: boolean
+  observedAt?: string
 }
 
 /**
@@ -42,6 +43,7 @@ export async function ingestPlatformData({
   provider,
   platformData,
   ingest = true,
+  observedAt,
 }: FetchAndIngestOptions): Promise<AllPlatformData> {
   if (!ingest) return platformData
 
@@ -61,8 +63,8 @@ export async function ingestPlatformData({
 
     // Run ingestion in parallel
     const [actResult, metricResult] = await Promise.all([
-      ingestActivities(supabase, userId, provider, activityCandidates),
-      ingestDailyMetrics(supabase, userId, provider, dailyCandidates),
+      ingestActivities(supabase, userId, provider, activityCandidates, observedAt),
+      ingestDailyMetrics(supabase, userId, provider, dailyCandidates, observedAt),
     ])
 
     const errors = [...actResult.errors, ...metricResult.errors]
@@ -96,23 +98,16 @@ export async function getUnifiedPlatformData(
   days: number,
   fallbackData?: AllPlatformData
 ): Promise<AllPlatformData> {
-  // Check if user has canonical data
-  const hasCanonical = await hasCanonicalData(supabase, userId)
-
-  if (hasCanonical) {
-    const canonicalData = await getCanonicalData(supabase, userId, days)
-    // Only use canonical if it has meaningful data
-    if (canonicalData.activities.length > 0 || canonicalData.dailySummaries.length > 0) {
-      log('info', 'Using canonical data store', { userId, activities: canonicalData.activities.length })
-      return canonicalData
-    }
+  const canonicalData = await getCanonicalData(supabase, userId, days)
+  if (canonicalData.activities.length || canonicalData.dailySummaries.length || canonicalData.sleep.length || canonicalData.heartRate.length || canonicalData.vo2max?.length) {
+    log('info', 'Using canonical data store', { userId, activities: canonicalData.activities.length })
+    return canonicalData
   }
-
   // Fall back to direct provider data
   if (fallbackData) {
     return fallbackData
   }
 
   // No data available
-  return { activities: [], sleep: [], heartRate: [], dailySummaries: [] }
+  return canonicalData
 }

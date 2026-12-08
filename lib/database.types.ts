@@ -1,3 +1,5 @@
+import type { Database as GeneratedDatabase } from './database.generated'
+
 export type Json =
   | string
   | number
@@ -6,7 +8,7 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
-export interface Database {
+interface DomainDatabase {
   public: {
     Tables: {
       user_profiles: {
@@ -264,6 +266,19 @@ export interface Database {
     }
     Enums: {
       [_ in never]: never
+    }
+  }
+}
+
+// Keep application enums while retaining generated relationships and all database tables.
+type GeneratedTables = GeneratedDatabase['public']['Tables']
+type DomainTables = DomainDatabase['public']['Tables']
+export type Database = {
+  public: Omit<GeneratedDatabase['public'], 'Tables'> & {
+    Tables: {
+      [Name in keyof GeneratedTables]: Name extends keyof DomainTables
+        ? DomainTables[Name] & Pick<GeneratedTables[Name], 'Relationships'>
+        : GeneratedTables[Name]
     }
   }
 }

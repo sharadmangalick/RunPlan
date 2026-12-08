@@ -31,6 +31,7 @@ export interface StravaActivity {
   name: string
   type: string  // 'Run', 'Ride', 'Swim', etc.
   sport_type: string
+  start_date: string // Actual UTC instant; start_date_local is a wall-clock label.
   start_date_local: string  // ISO 8601 format
   distance: number  // meters
   moving_time: number  // seconds
@@ -116,6 +117,8 @@ export async function exchangeCodeForTokens(code: string, flowId?: string): Prom
   log('info', 'Token exchange: sending request to Strava', { flowId })
 
   const response = await fetch(STRAVA_TOKEN_URL, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -178,6 +181,8 @@ export async function refreshAccessToken(refreshToken: string): Promise<StravaTo
   }
 
   const response = await fetch(STRAVA_TOKEN_URL, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -199,7 +204,7 @@ export async function refreshAccessToken(refreshToken: string): Promise<StravaTo
 
   return {
     access_token: data.access_token,
-    refresh_token: data.refresh_token,
+    refresh_token: data.refresh_token || refreshToken,
     expires_at: data.expires_at,
     athlete_id: data.athlete?.id || 0,
   }
@@ -221,6 +226,8 @@ export class StravaClient {
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const response = await fetch(`${STRAVA_API_BASE}${endpoint}`, {
       ...options,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
       headers: {
         Authorization: `Bearer ${this.accessToken}`,
         ...options.headers,
@@ -313,7 +320,7 @@ export class StravaClient {
 
       // Safety limit to prevent infinite loops
       if (page > 10) {
-        break
+        throw new Error('Strava activity history exceeded the pagination limit; sync is incomplete')
       }
     }
 

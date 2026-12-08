@@ -29,6 +29,7 @@ export {
   type IngestionResult,
   ingestActivities,
   ingestDailyMetrics,
+  assertIngestionSucceeded,
 } from './ingestion'
 
 // Canonical store reader

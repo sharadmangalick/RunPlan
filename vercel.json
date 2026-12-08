@@ -1,12 +1,1 @@
-{
-  "crons": [
-    {
-      "path": "/api/cron/send-emails",
-      "schedule": "0 14 * * *"
-    },
-    {
-      "path": "/api/cron/onboarding-nudge",
-      "schedule": "0 15 * * *"
-    }
-  ]
-}
+{"crons":[{"path":"/api/cron/onboarding-nudge","schedule":"0 15 * * *"}]}
