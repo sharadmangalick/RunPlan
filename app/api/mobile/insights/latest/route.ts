@@ -15,6 +15,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { authenticateMobileRequest, isAuthError } from '@/lib/mobile/auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { getTrainingContext } from '@/lib/training/context'
+import { MissingFitnessSourceError } from '@/lib/data/source-access'
 import type { TrainingPlan } from '@/lib/training/planner'
 import { addCalendarDays } from '@/lib/dates'
 import { generateTrainingInsights, type TrainingInsight } from '@/lib/training/insights'
@@ -115,6 +116,7 @@ export async function GET(request: NextRequest) {
       latest_workout_insight: latestWorkoutInsight,
     })
   } catch (error) {
+    if (error instanceof MissingFitnessSourceError) return NextResponse.json({ error:error.message,code:'source_required' },{ status:409 })
     console.error('Mobile /insights/latest error:', error)
     return NextResponse.json(
       { error: 'Internal server error' },
