@@ -1,10 +1,27 @@
 import { describe,expect,it } from 'vitest'
-import { describeDataFreshness,type SourceStatus } from '../freshness'
+import { describeDataFreshness,type SourceStatus,type DatasetSyncStatus,getUserSyncStatus } from '../freshness'
+import { generateFreshnessHtml } from '@/lib/training/email/data-freshness'
+import { createClient } from '@supabase/supabase-js'
 import type { AllPlatformData } from '@/lib/platforms/interface'
 const now = new Date('2026-12-08T17:00:00Z')
 const empty = ():AllPlatformData => ({ activities:[],sleep:[],heartRate:[],dailySummaries:[],coverage:{ timeZone:'America/Los_Angeles',completeDates:[] } })
 const source:SourceStatus = { last_delivery_at:now.toISOString(),last_ingested_at:null,pending:1,overdue:0,quarantined:0,reconnect_required:false }
 describe('honest plan freshness',() => {
+  it('does not let fresh sleep hide a failed workout pull in dashboard/mobile or email status',() => {
+    const row:DatasetSyncStatus = { dataset:'activities',pull_status:'failed',last_attempt_at:now.toISOString(),last_success_at:null,upload_checked_through:null,pull_error:'forbidden',reconcile_cursor:null,reconcile_status:'pending',last_reconciled_at:null,reconcile_error:null,next_pull_at:now.toISOString(),next_reconcile_at:now.toISOString() }
+    const data = empty();data.sleep = [{ date:'2026-12-07',total_sleep_hours:8,deep_sleep_hours:1,rem_sleep_hours:2,light_sleep_hours:5,awake_hours:0 }]
+    const result = describeDataFreshness(data,now,null,{ job:null,datasets:[row,{ ...row,dataset:'sleep',pull_status:'pulled',pull_error:null,last_success_at:now.toISOString() }] })
+    expect(result.status).toBe('attention')
+    expect(result.sync?.datasets.map(item => item.latestMeasurement)).toEqual([null,'2026-12-07'])
+    const email = generateFreshnessHtml(result)
+    expect(email).toContain('Workouts:</strong> Pull failed')
+    expect(email).toContain('Sleep:</strong> Pull checked')
+    expect(email).toContain('not complete workout calendar days')
+  })
+  it('rejects malformed or duplicate dataset status instead of reporting healthy defaults',async () => {
+    const db = createClient('https://example.supabase.co','test',{ global:{ fetch:async () => new Response('{"job":null,"datasets":[{}]}') } })
+    await expect(getUserSyncStatus(db,'user')).rejects.toThrow('Invalid per-dataset sync status')
+  })
   it('does not present an estimated-only heart-rate value as a current daily measurement',() => {
     const data = empty();data.heartRate = [{ date:'2026-12-08',resting_hr:60,resting_hr_estimated:true }]
     expect(describeDataFreshness(data,now)).toMatchObject({ status:'stale',latestDailyDate:null })

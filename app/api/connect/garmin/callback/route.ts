@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { exchangeCodeForTokens } from '@/lib/platforms/garmin/oauth-client'
 import { encryptTokens } from '@/lib/encryption'
 import { generateFlowId, createOAuthLogger } from '@/lib/logging'
+import { randomUUID } from 'node:crypto'
 
 export async function GET(request: NextRequest) {
   // Generate backup flowId in case state parsing fails
@@ -246,6 +247,7 @@ export async function GET(request: NextRequest) {
         expires_at: expiresAt.toISOString(),
         status: 'active',
         garmin_user_id: tokens.user_id,
+        sync_generation: randomUUID(),
       }, { onConflict: 'user_id,platform' })
 
     if (dbError) {

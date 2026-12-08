@@ -3,6 +3,15 @@ import { createClient } from '@supabase/supabase-js'
 import { getUnifiedPlatformData } from '../fetch'
 
 describe('health-only canonical reads', () => {
+  it('excludes Garmin coverage inferred from upload windows without dropping actual measurements',async () => {
+    const fetch = vi.fn(async (input:RequestInfo | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('fitness_sync_coverage')) expect(url.searchParams.get('provider')).toBe('neq.garmin')
+      return new Response('[]')
+    })
+    await getUnifiedPlatformData(createClient('https://example.supabase.co','test',{ global:{ fetch } }),'user',30)
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
   it('keeps activity heart rate without inventing a resting heart rate',async () => {
     const fetch = vi.fn(async (input:RequestInfo | URL) => new Response(JSON.stringify(String(input).includes('canonical_daily_metrics')
       ? [{ date:'2026-12-06',resting_hr:null,avg_hr:140,max_hr:165 }] : [])))

@@ -54,7 +54,8 @@ export async function getCanonicalData(
       .gte('date', sinceDate)
       .lte('date', localDate(until, timeZone))
       .order('date', { ascending: true }).range(start,end), 'canonical metrics'),
-    readAllPages((start,end) => supabase.from('fitness_sync_coverage').select('date').eq('user_id', userId).gte('date', sinceDate)
+    // Garmin pull windows describe upload time, not complete activity calendar days.
+    readAllPages((start,end) => supabase.from('fitness_sync_coverage').select('date').eq('user_id', userId).neq('provider','garmin').gte('date', sinceDate)
       .lte('date',localDate(until,timeZone)).order('date', { ascending: true }).order('provider',{ ascending:true }).range(start,end), 'sync coverage'),
   ])
 

@@ -12,6 +12,7 @@ export interface SourceStatus {
   reconnect_required:boolean
 }
 export interface DataFreshness {
+  sync?:UserSyncStatus
   checkedAt:string
   status:'current' | 'limited' | 'stale' | 'processing' | 'attention'
   message:string
@@ -20,13 +21,42 @@ export interface DataFreshness {
   coverage:{ start:string; end:string; knownDays:number; totalDays:number }
   source:SourceStatus | null
 }
+export interface DatasetSyncStatus {
+  dataset:'activities' | 'sleep' | 'daily'
+  pull_status:'unknown' | 'pulled' | 'push_only' | 'failed'
+  last_attempt_at:string | null
+  last_success_at:string | null
+  upload_checked_through:string | null
+  pull_error:string | null
+  reconcile_cursor:string | null
+  reconcile_status:'pending' | 'checked' | 'failed' | 'needs_attention'
+  last_reconciled_at:string | null
+  reconcile_error:string | null
+  next_pull_at:string
+  next_reconcile_at:string
+  latestMeasurement?:string | null
+}
+export interface UserSyncStatus {
+  job:{ id:string;status:string;mode:string;started_at:string;completed_at:string | null } | null
+  datasets:DatasetSyncStatus[]
+}
+export function datasetSyncDescription(row:DatasetSyncStatus) {
+  return {
+    label:row.dataset === 'activities' ? 'Workouts' : row.dataset === 'sleep' ? 'Sleep' : 'Daily health',
+    status:row.pull_status === 'pulled' ? 'Pull checked' : row.pull_status === 'push_only' ? 'Recent pushed data; pull unconfirmed'
+      : row.pull_status === 'failed' ? 'Pull failed; data may be incomplete' : 'Pull not yet checked',
+    history:row.reconcile_status === 'needs_attention' ? 'Automatic repair paused after repeated failures; manual refresh required'
+      : row.reconcile_status === 'failed' ? 'Historical window failed; checkpoint retained'
+      : row.reconcile_status === 'checked' ? 'Historical window checked' : 'Historical repair pending',
+  }
+}
 const latest = (values:string[]) => values.sort().at(-1) || null
 export function measuredDailyDates(data:AllPlatformData):string[] {
   const measuredHeartRate = data.heartRate.filter(row => row.avg_hr != null || row.max_hr != null || row.resting_hr != null && !row.resting_hr_estimated)
   return [...data.sleep,...measuredHeartRate,...data.dailySummaries].map(row => row.date)
 }
 
-export function describeDataFreshness(data:AllPlatformData,now = new Date(),source:SourceStatus | null = null):DataFreshness {
+export function describeDataFreshness(data:AllPlatformData,now = new Date(),source:SourceStatus | null = null,sync?:UserSyncStatus):DataFreshness {
   const timeZone = data.coverage?.timeZone || DEFAULT_TIME_ZONE
   const today = localDate(now,timeZone)
   const end = addCalendarDays(today,-1),start = addCalendarDays(today,-7)
@@ -47,7 +77,34 @@ export function describeDataFreshness(data:AllPlatformData,now = new Date(),sour
       ? 'Garmin authorization needs attention. This plan may not include your latest measurements.'
       : 'Some fitness uploads need attention. This plan may be incomplete until those imports are resolved.'
   }
-  return { checkedAt:now.toISOString(),status,message,latestActivityAt,latestDailyDate,coverage:{ start,end,knownDays,totalDays:7 },source }
+  if (sync?.job?.status === 'failed' || sync?.job?.status === 'abandoned') {
+    status = 'attention';message = 'The shared fitness sync could not finish. This plan may not include the latest imports; review the data-type status before relying on it.'
+  } else if (sync?.datasets.some(row => row.pull_status === 'failed' || row.pull_status === 'push_only')) {
+    status = 'attention';message = 'Some Garmin data types could not be pulled. Recent sleep or health uploads do not confirm workout completeness. This plan uses only imported measurements.'
+  } else if (sync?.job?.status === 'running' && status !== 'attention') {
+    status = 'processing';message = 'A shared fitness sync is running. This plan reflects only measurements already imported.'
+  }
+  const typedSync = sync && { ...sync,datasets:sync.datasets.map(row => ({ ...row,latestMeasurement:row.dataset === 'activities' ? latestActivityAt
+    : latest((row.dataset === 'sleep' ? data.sleep.map(item => item.date) : measuredDailyDates({ ...data,sleep:[] })).filter(date => date <= today)) })) }
+  return { checkedAt:now.toISOString(),status,message,latestActivityAt,latestDailyDate,coverage:{ start,end,knownDays,totalDays:7 },source,...(typedSync ? { sync:typedSync } : {}) }
+}
+
+export async function getUserSyncStatus(db:SupabaseClient<Database>,userId:string):Promise<UserSyncStatus> {
+  const { data:raw,error } = await db.rpc('fitness_user_sync_status',{ p_user_id:userId }).abortSignal(AbortSignal.timeout(15000))
+  const data:unknown = raw
+  if (error) throw new Error(`Failed to verify per-dataset sync status: ${error.message}`)
+  const object = (value:unknown):value is Record<string,unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+  const stamp = (value:unknown) => value === null || typeof value === 'string' && Number.isFinite(Date.parse(value))
+  const validRow = (row:unknown):row is DatasetSyncStatus => object(row) && ['activities','sleep','daily'].includes(String(row.dataset))
+    && ['unknown','pulled','push_only','failed'].includes(String(row.pull_status)) && ['pending','checked','failed','needs_attention'].includes(String(row.reconcile_status))
+    && ['last_attempt_at','last_success_at','upload_checked_through','reconcile_cursor','last_reconciled_at'].every(key => stamp(row[key]))
+    && typeof row.next_pull_at === 'string' && stamp(row.next_pull_at) && typeof row.next_reconcile_at === 'string' && stamp(row.next_reconcile_at)
+    && ['pull_error','reconcile_error'].every(key => row[key] === null || typeof row[key] === 'string')
+  if (!object(data) || !Array.isArray(data.datasets) || !data.datasets.every(validRow) || new Set(data.datasets.map(row => row.dataset)).size !== data.datasets.length
+    || !(data.job === null || object(data.job) && typeof data.job.id === 'string' && ['running','complete','partial','failed','abandoned'].includes(String(data.job.status))
+      && ['foreground','reconcile'].includes(String(data.job.mode)) && typeof data.job.started_at === 'string' && stamp(data.job.started_at) && stamp(data.job.completed_at)))
+    throw new Error('Invalid per-dataset sync status')
+  return { datasets:data.datasets,job:data.job === null ? null : { id:String(data.job.id),status:String(data.job.status),mode:String(data.job.mode),started_at:String(data.job.started_at),completed_at:data.job.completed_at === null ? null : String(data.job.completed_at) } }
 }
 
 function isSourceStatus(value:unknown):value is SourceStatus {

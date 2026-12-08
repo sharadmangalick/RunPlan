@@ -3,7 +3,7 @@ import { NextRequest,NextResponse } from 'next/server'
 import type { Database } from '@/lib/database.types'
 import { deliverEmail } from '@/lib/emails/delivery'
 
-type Component = 'ingestion' | 'weekly_email' | 'email_recovery' | 'watchdog'
+type Component = 'ingestion' | 'weekly_email' | 'email_recovery' | 'reconciliation' | 'watchdog'
 export async function trackScheduledRun(request:NextRequest,db:SupabaseClient<Database>,component:Component,work:()=>Promise<NextResponse>) {
   if (!process.env.CRON_SECRET || request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`)
     return NextResponse.json({ error:'Unauthorized' },{ status:401 })
@@ -24,7 +24,7 @@ export async function trackScheduledRun(request:NextRequest,db:SupabaseClient<Da
 }
 
 export async function getSchedulerHealth(db:SupabaseClient<Database>) {
-  const { data,error } = await db.rpc('fitness_scheduler_health')
+  const { data,error } = await db.rpc('fitness_scheduler_health_v2')
   if (error) throw new Error(`Scheduler health unavailable: ${error.message}`)
   if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.enabled !== 'boolean'
     || !Array.isArray(data.components) || !(data.enabled_at === null || typeof data.enabled_at === 'string')) throw new Error('Invalid scheduler health')
@@ -34,7 +34,9 @@ export async function getSchedulerHealth(db:SupabaseClient<Database>) {
       || !(item.last_succeeded_at === null || typeof item.last_succeeded_at === 'string')) throw new Error('Invalid scheduler component health')
     return { component:item.component,source:item.source,overdue:item.overdue,last_started_at:item.last_started_at,last_succeeded_at:item.last_succeeded_at }
   })
-  if (components.length !== 6) throw new Error('Incomplete scheduler health')
+  const expected = ['ingestion','weekly_email','email_recovery','reconciliation'].flatMap(component => ['github','supabase'].map(source => `${component}:${source}`))
+  if (components.length !== 8 || new Set(components.map(item => `${item.component}:${item.source}`)).size !== 8
+    || components.some(item => !expected.includes(`${item.component}:${item.source}`))) throw new Error('Incomplete scheduler health')
   return { enabled:data.enabled,enabled_at:data.enabled_at,components }
 }
 

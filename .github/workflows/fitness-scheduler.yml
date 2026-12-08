@@ -11,6 +11,8 @@ on:
         default: false
 
 permissions: {}
+env:
+  FITNESS_CLOCK: ${{ github.event_name == 'schedule' && 'github' || 'manual' }}
 
 concurrency:
   group: fitness-scheduler
@@ -23,17 +25,33 @@ jobs:
     timeout-minutes: 6
     env:
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
-      CURL_HEADER: 'X-Fitness-Scheduler: github'
     steps:
       - name: Process durable Garmin and Apple uploads
         shell: bash
         run: |
           test -n "$CRON_SECRET"
           curl --fail --silent --show-error --max-time 310 \
-            --header "Authorization: Bearer $CRON_SECRET" --header "$CURL_HEADER" \
+            --header "Authorization: Bearer $CRON_SECRET" --header "X-Fitness-Scheduler: $FITNESS_CLOCK" \
             --output "$RUNNER_TEMP/ingestion.json" \
             https://fitness-weekly-email.vercel.app/api/cron/process-garmin-webhooks
           python3 -c 'import json,os; r=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"ingestion.json"))); print({k:r[k] for k in ("processed","ignored","failed","quarantined") if k in r})'
+
+  reconcile:
+    if: vars.FITNESS_SCHEDULER_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Reconcile bounded Garmin upload windows
+        shell: bash
+        run: |
+          test -n "$CRON_SECRET"
+          curl --fail --silent --show-error --max-time 310 \
+            --header "Authorization: Bearer $CRON_SECRET" --header "X-Fitness-Scheduler: $FITNESS_CLOCK" \
+            --output "$RUNNER_TEMP/reconciliation.json" \
+            https://www.runplan.fun/api/cron/reconcile-fitness
+          python3 -c 'import json,os; r=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"reconciliation.json"))); print({k:r[k] for k in ("checked","partial","failed","deferred") if k in r})'
 
   health:
     needs: [ingest]
@@ -64,7 +82,7 @@ jobs:
         run: |
           test -n "$CRON_SECRET"
           curl --fail --silent --show-error --max-time 310 \
-            --header "Authorization: Bearer $CRON_SECRET" --header 'X-Fitness-Scheduler: github' \
+            --header "Authorization: Bearer $CRON_SECRET" --header "X-Fitness-Scheduler: $FITNESS_CLOCK" \
             --output "$RUNNER_TEMP/delivery.json" \
             https://fitness-weekly-email.vercel.app/api/cron/send-emails
           python3 -c 'import json,os; r=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"delivery.json"))).get("results",{}); print({k:r[k] for k in ("sent","skipped","failed") if k in r}); assert not r.get("failed"), "Weekly delivery reported failures"'
@@ -81,13 +99,13 @@ jobs:
         run: |
           test -n "$CRON_SECRET"
           curl --fail --silent --show-error --max-time 310 \
-            --header "Authorization: Bearer $CRON_SECRET" --header 'X-Fitness-Scheduler: github' \
+            --header "Authorization: Bearer $CRON_SECRET" --header "X-Fitness-Scheduler: $FITNESS_CLOCK" \
             --output "$RUNNER_TEMP/recovery.json" \
             https://fitness-weekly-email.vercel.app/api/cron/recover-emails
           python3 -c 'import json,os; r=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"recovery.json"))).get("results",{}); print({k:r[k] for k in ("sent","skipped","failed","deferred") if k in r}); assert not r.get("failed"), "Email recovery requires attention"'
 
   alert:
-    needs: [ingest, health, email, email-recovery]
+    needs: [ingest, reconcile, health, email, email-recovery]
     if: failure()
     runs-on: ubuntu-latest
     permissions:

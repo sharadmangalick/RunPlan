@@ -19,8 +19,14 @@ export function summarizeSourceHealth(data:HealthData,now = new Date()) {
 }
 
 export async function getSourceHealth(db:SupabaseClient) {
-  const { data,error } = await db.rpc('fitness_ingestion_health').abortSignal(AbortSignal.timeout(30000))
+  const [{ data,error },sync] = await Promise.all([
+    db.rpc('fitness_ingestion_health').abortSignal(AbortSignal.timeout(30000)),
+    db.rpc('fitness_dataset_sync_health').abortSignal(AbortSignal.timeout(15000)),
+  ])
   if (error) throw new Error(`Failed to check source health: ${error.message}`)
+  if (sync.error) throw new Error(`Failed to check dataset sync health: ${sync.error.message}`)
+  if (!sync.data || !Number.isSafeInteger(sync.data.failed_syncs) || sync.data.failed_syncs < 0 || !Number.isSafeInteger(sync.data.paused_datasets) || sync.data.paused_datasets < 0)
+    throw new Error('Invalid dataset sync health response')
   if (!data || !Array.isArray(data.sources) || !data.apple || typeof data.apple.overdue !== 'number'
     || typeof data.apple.quarantined !== 'number' || typeof data.unmatched_quarantined !== 'number'
     || data.sources.some((source:SourceHealth) => !['pending','overdue','quarantined'].every(key => typeof source[key as keyof SourceHealth] === 'number')
@@ -33,5 +39,6 @@ export async function getSourceHealth(db:SupabaseClient) {
     const enabled = new Set((configs || []).filter(config => config.email_enabled).map(config => config.user_id))
     health.sources = health.sources.map(source => ({ ...source,monitoring_enabled:enabled.has(source.user_id) }))
   }
-  return { ...health,summary:summarizeSourceHealth(health) }
+  const summary = summarizeSourceHealth(health)
+  return { ...health,summary:{ ...summary,healthy:summary.healthy && sync.data.failed_syncs === 0,failed_syncs:sync.data.failed_syncs,paused_datasets:sync.data.paused_datasets } }
 }

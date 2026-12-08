@@ -8,9 +8,9 @@ import { generateTrainingPlan, getTrainingPhase, calculateRecoveryAdjustment, ge
 import { computeAdaptations, type Insight } from './adaptations'
 import { RACE_DISTANCES, PHASE_MULTIPLIERS, INTENSITY_MULTIPLIERS } from './constants'
 import { localDate, planWeekStart, DEFAULT_TIME_ZONE } from '@/lib/dates'
-import { describeDataFreshness,getUserSourceStatus } from '@/lib/data/freshness'
+import { describeDataFreshness,getUserSourceStatus,getUserSyncStatus } from '@/lib/data/freshness'
 
-const PLAN_VERSION = 'canonical-v3'
+const PLAN_VERSION = 'canonical-v4'
 export class MissingTrainingConfigError extends Error {}
 
 async function revision(supabase: SupabaseClient, userId: string): Promise<number> {
@@ -41,8 +41,8 @@ export async function getTrainingContext(supabase: SupabaseClient, userId: strin
     const weekStart = planWeekStart(now,timeZone,options.upcomingOnSunday ?? true)
     const today = localDate(now,timeZone)
     const platformData = await getCanonicalData(supabase,userId,43,timeZone)
-    const sourceStatus = await getUserSourceStatus(supabase,userId)
-    const dataFreshness = describeDataFreshness(platformData,now,sourceStatus)
+    const [sourceStatus,syncStatus] = await Promise.all([getUserSourceStatus(supabase,userId),getUserSyncStatus(supabase,userId)])
+    const dataFreshness = describeDataFreshness(platformData,now,sourceStatus,syncStatus)
     if (initialRevision !== await revision(supabase,userId)) continue
     const inputVersion = planInputVersion(config,{ timezone:timeZone,distance_unit:profile.distance_unit,preferred_platform:profile.preferred_platform },initialRevision,weekStart,today)
     const analysis = analyzeTrainingData(platformData)

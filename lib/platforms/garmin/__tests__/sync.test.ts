@@ -1,68 +1,33 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { createClient } from '@supabase/supabase-js'
-import { GarminAdapter } from '../adapter'
-import { getGarminSyncData } from '../sync'
-import { getWebhookHealthData } from '../webhook-data'
-import { freshGarminTokens } from '../tokens'
+import { afterEach,describe,expect,it,vi } from 'vitest'
+import { getGarminDataset } from '../sync'
 import type { GarminOAuthTokens } from '../../interface'
 
-vi.mock('../tokens')
-vi.mock('../webhook-data', async importOriginal => ({
-  ...await importOriginal<typeof import('../webhook-data')>(),
-  getWebhookHealthData: vi.fn(),
-}))
-
-const empty = { activities: [], sleep: [], dailySummaries: [], heartRate: [], vo2max: [] }
-const connection = { id: 'connection', tokens_encrypted: 'encrypted', iv: 'iv' }
-const tokens: GarminOAuthTokens = {
-  access_token: 'access', refresh_token: 'refresh', expires_at: 1796774400,
-  user_id: 'routing-id', token_type: 'Bearer',
-}
-
-describe('Garmin weekly sync', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-07T16:00:00Z'))
-    vi.mocked(freshGarminTokens).mockResolvedValue(tokens)
-    vi.mocked(getWebhookHealthData).mockResolvedValue(empty)
-    vi.spyOn(GarminAdapter.prototype, 'isTokenValid').mockReturnValue(true)
-    vi.spyOn(GarminAdapter.prototype, 'getAllData').mockResolvedValue(empty)
+const tokens:GarminOAuthTokens = { access_token:'access',refresh_token:'refresh',expires_at:2208988800,user_id:'routing-id',token_type:'Bearer' }
+const window = { start:1796630400,end:1796716800 }
+afterEach(() => vi.unstubAllGlobals())
+describe('isolated Garmin datasets',() => {
+  it('keeps non-running workouts and requests only the selected dataset and explicit window',async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify([{ activityId:123,activityType:'CYCLING',startTimeInSeconds:1796630400,durationInSeconds:3600,distanceInMeters:20000 }])))
+    vi.stubGlobal('fetch',fetch)
+    const data = await getGarminDataset(tokens,'activities',window,new AbortController().signal)
+    expect(data.activities).toHaveLength(1)
+    expect(data.activities[0].type).toBe('bike')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(String(fetch.mock.calls[0][0])).toContain('/activities?uploadStartTimeInSeconds=1796630400&uploadEndTimeInSeconds=1796716800')
+    expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer access')
   })
-
-  afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
-
-  it('uses recent pushed data when OAuth is unavailable', async () => {
-    vi.mocked(freshGarminTokens).mockRejectedValue(new Error('OAuth unavailable'))
-    vi.mocked(getWebhookHealthData).mockResolvedValue({
-      ...empty, dailySummaries: [{ date: '2026-12-07', steps: 8000 }],
-    })
-    const db = createClient('https://example.supabase.co', 'test')
-    const data = await getGarminSyncData(db, 'user', connection)
-    expect(data.dailySummaries[0].steps).toBe(8000)
-    expect(GarminAdapter.prototype.getAllData).not.toHaveBeenCalled()
+  it('does not discard a successful sibling dataset after another one fails',async () => {
+    vi.stubGlobal('fetch',vi.fn(async (url:string) => url.includes('/activities?') ? new Response('forbidden',{ status:403 }) : new Response('[]')))
+    const outcomes = await Promise.allSettled(['activities','sleep','daily'].map(dataset => getGarminDataset(tokens,dataset as 'activities' | 'sleep' | 'daily',window,new AbortController().signal)))
+    expect(outcomes.map(outcome => outcome.status)).toEqual(['rejected','fulfilled','fulfilled'])
   })
-
-  it('does not silently use stale pushed data after a pull failure', async () => {
-    vi.mocked(GarminAdapter.prototype.getAllData).mockRejectedValue(new Error('Garmin unavailable'))
-    vi.mocked(getWebhookHealthData).mockResolvedValue({
-      ...empty, dailySummaries: [{ date: '2026-11-30', steps: 8000 }],
-    })
-    const db = createClient('https://example.supabase.co', 'test')
-    await expect(getGarminSyncData(db, 'user', connection)).rejects.toThrow('Garmin unavailable')
-  })
-
-  it('pulls only with the fresh credentials returned by the distributed refresh service', async () => {
-    vi.mocked(freshGarminTokens).mockResolvedValue({ ...tokens,access_token:'new-access' })
-    const db = createClient('https://example.supabase.co', 'test')
-    await getGarminSyncData(db, 'user', connection)
-    expect(freshGarminTokens).toHaveBeenCalledWith(db,'user',connection.id)
-    expect(GarminAdapter.prototype.getAllData).toHaveBeenCalledWith(expect.objectContaining({ access_token: 'new-access' }), 7)
-  })
-
-  it('does not pull with an unpersisted rotated refresh token', async () => {
-    vi.mocked(freshGarminTokens).mockRejectedValue(new Error('Failed to persist refreshed credentials'))
-    const db = createClient('https://example.supabase.co', 'test')
-    await expect(getGarminSyncData(db, 'user', connection)).rejects.toThrow('Failed to persist')
-    expect(GarminAdapter.prototype.getAllData).not.toHaveBeenCalled()
+  it('rejects invalid windows before any request, and forwards cancellation',async () => {
+    const fetch = vi.fn(async (_url:string,options:RequestInit) => { options.signal?.throwIfAborted();return new Response('[]') })
+    vi.stubGlobal('fetch',fetch)
+    await expect(getGarminDataset(tokens,'sleep',{ start:1,end:86402 },new AbortController().signal)).rejects.toThrow('Invalid Garmin upload-time window')
+    expect(fetch).not.toHaveBeenCalled()
+    const controller = new AbortController();controller.abort()
+    await expect(getGarminDataset(tokens,'daily',window,controller.signal)).rejects.toThrow()
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 })

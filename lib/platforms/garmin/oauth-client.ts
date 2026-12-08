@@ -19,6 +19,7 @@ import type {
 const GARMIN_OAUTH_BASE_URL = process.env.GARMIN_OAUTH_BASE_URL || 'https://connect.garmin.com/oauth2Confirm'
 const GARMIN_TOKEN_URL = process.env.GARMIN_TOKEN_URL || 'https://diauth.garmin.com/di-oauth2-service/oauth/token'
 const GARMIN_API_BASE_URL = process.env.GARMIN_API_BASE_URL || 'https://apis.garmin.com/wellness-api/rest'
+export interface GarminUploadWindow { start:number; end:number }
 
 /**
  * Generate a PKCE code verifier and challenge.
@@ -328,7 +329,12 @@ export class GarminOAuthClient {
    * Garmin pull API enforces a max 86400-second (24h) window per request.
    * Returns an array of { start, end } pairs to iterate over.
    */
-  private get24hChunks(days: number): { start: number; end: number }[] {
+  private get24hChunks(days: number,window?:GarminUploadWindow): GarminUploadWindow[] {
+    if (window) {
+      if (!Number.isSafeInteger(window.start) || !Number.isSafeInteger(window.end) || window.start < 0 || window.end <= window.start || window.end - window.start > 86400)
+        throw new Error('Invalid Garmin upload-time window')
+      return [window]
+    }
     const now = Math.floor(Date.now() / 1000)
     const chunks: { start: number; end: number }[] = []
     for (let d = 0; d < days; d++) {
@@ -346,14 +352,14 @@ export class GarminOAuthClient {
    * Uses uploadStartTimeInSeconds / uploadEndTimeInSeconds params.
    * Returns all activity types — filter for RUNNING in the adapter.
    */
-  async getActivities(days: number): Promise<GarminActivityRaw[]> {
-    const chunks = this.get24hChunks(days)
+  async getActivities(days: number,window?:GarminUploadWindow,signal?:AbortSignal): Promise<GarminActivityRaw[]> {
+    const chunks = this.get24hChunks(days,window)
     const all: GarminActivityRaw[] = []
 
     for (const { start, end } of chunks) {
       try {
         const response = await this.request<GarminActivityRaw[] | { activities: GarminActivityRaw[] }>(
-          `/activities?uploadStartTimeInSeconds=${start}&uploadEndTimeInSeconds=${end}`
+          `/activities?uploadStartTimeInSeconds=${start}&uploadEndTimeInSeconds=${end}`,signal ? { signal } : undefined
         )
         const items = Array.isArray(response) ? response : response.activities
         if (!Array.isArray(items)) throw new Error('Invalid Garmin activities response')
@@ -373,14 +379,14 @@ export class GarminOAuthClient {
    * Garmin Health API endpoint: /sleeps
    * Uses uploadStartTimeInSeconds / uploadEndTimeInSeconds params.
    */
-  async getSleepData(days: number): Promise<{ date: string; data: GarminSleepRaw }[]> {
-    const chunks = this.get24hChunks(days)
+  async getSleepData(days: number,window?:GarminUploadWindow,signal?:AbortSignal): Promise<{ date: string; data: GarminSleepRaw }[]> {
+    const chunks = this.get24hChunks(days,window)
     const all: { date: string; data: GarminSleepRaw }[] = []
 
     for (const { start, end } of chunks) {
       try {
         const response = await this.request<GarminSleepRaw[] | { sleeps: GarminSleepRaw[] }>(
-          `/sleeps?uploadStartTimeInSeconds=${start}&uploadEndTimeInSeconds=${end}`
+          `/sleeps?uploadStartTimeInSeconds=${start}&uploadEndTimeInSeconds=${end}`,signal ? { signal } : undefined
         )
         const items = Array.isArray(response) ? response : response.sleeps
         if (!Array.isArray(items)) throw new Error('Invalid Garmin sleep response')
@@ -400,14 +406,14 @@ export class GarminOAuthClient {
    * Garmin Health API endpoint: /dailies
    * Uses uploadStartTimeInSeconds / uploadEndTimeInSeconds params.
    */
-  async getDailySummaries(days: number): Promise<{ date: string; data: GarminDailyStatsRaw }[]> {
-    const chunks = this.get24hChunks(days)
+  async getDailySummaries(days: number,window?:GarminUploadWindow,signal?:AbortSignal): Promise<{ date: string; data: GarminDailyStatsRaw }[]> {
+    const chunks = this.get24hChunks(days,window)
     const all: { date: string; data: GarminDailyStatsRaw }[] = []
 
     for (const { start, end } of chunks) {
       try {
         const response = await this.request<GarminDailyStatsRaw[] | { dailies: GarminDailyStatsRaw[] }>(
-          `/dailies?uploadStartTimeInSeconds=${start}&uploadEndTimeInSeconds=${end}`
+          `/dailies?uploadStartTimeInSeconds=${start}&uploadEndTimeInSeconds=${end}`,signal ? { signal } : undefined
         )
         const items = Array.isArray(response) ? response : response.dailies
         if (!Array.isArray(items)) throw new Error('Invalid Garmin daily summaries response')

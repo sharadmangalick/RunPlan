@@ -37,6 +37,8 @@ beforeAll(async () => {
   await db.exec(migration('20261208070000_bounded_garmin_queue.sql'))
   await db.exec(migration('20261208080000_targeted_stress_classification.sql'))
   await db.exec(migration('20261208090000_strava_sync_health.sql'))
+  await db.exec(migration('20261208180000_durable_dataset_sync.sql'))
+  await db.exec(migration('20261208200000_dataset_sync_health.sql'))
 }, 30000)
 beforeEach(async () => {
   await db.exec('DELETE FROM public.garmin_webhook_deliveries; DELETE FROM auth.users; DELETE FROM public.fitness_data_state; DELETE FROM public.generated_plans;')
@@ -45,6 +47,99 @@ beforeEach(async () => {
 afterAll(async () => { await db?.close() })
 
 describe('transactional canonical sources', () => {
+  async function claimSync(owner = '00000000-0000-0000-0000-000000000002',mode = 'foreground') {
+    await db.query("INSERT INTO platform_connections(user_id,garmin_user_id) SELECT $1,'sync-garmin' WHERE NOT EXISTS (SELECT 1 FROM platform_connections WHERE user_id = $1)",[uid])
+    return (await db.query<{ id:string;owner:string }>('SELECT id,owner FROM claim_fitness_sync($1,$2,$3)',[uid,owner,mode])).rows[0]
+  }
+  async function commitWindow(job:{ id:string;owner:string | null },records:unknown[],dataset = 'activities',history = false,offset = 0) {
+    const start = history ? 35-offset : 1,end = history ? 34-offset : 0
+    return db.query(`SELECT commit_fitness_sync_window($1,$2,$3,$4,
+      (SELECT started_at - make_interval(days => $5) FROM fitness_sync_jobs WHERE id = $1),
+      (SELECT started_at - make_interval(days => $6) FROM fitness_sync_jobs WHERE id = $1),$7::jsonb)`,[job.id,job.owner,dataset,history ? 'history' : 'live',start,end,JSON.stringify(records)])
+  }
+  it('joins dashboard/email callers to one durable job and coalesces recently completed results',async () => {
+    const first = await claimSync(),joined = await claimSync('00000000-0000-0000-0000-000000000003')
+    expect(joined).toEqual(first)
+    await db.query('SELECT finish_fitness_sync($1,$2,true,false)',[first.id,first.owner])
+    expect(await claimSync('00000000-0000-0000-0000-000000000004')).toEqual(first)
+    expect((await db.query('SELECT id FROM fitness_sync_jobs')).rows).toHaveLength(1)
+  })
+  it('commits sibling datasets independently and never invents calendar coverage from successful empty uploads',async () => {
+    const job = await claimSync()
+    await commitWindow(job,[],'sleep')
+    await db.query(`SELECT fail_fitness_sync_window($1,$2,'activities','live',now()-interval '1 day',now(),'forbidden',true,3600)`,[job.id,job.owner])
+    expect((await db.query('SELECT dataset,pull_status,pull_error FROM fitness_dataset_sync ORDER BY dataset')).rows).toEqual([
+      { dataset:'activities',pull_status:'push_only',pull_error:'forbidden' },{ dataset:'daily',pull_status:'unknown',pull_error:null },{ dataset:'sleep',pull_status:'pulled',pull_error:null },
+    ])
+    expect((await db.query('SELECT * FROM fitness_sync_coverage')).rows).toEqual([])
+    expect((await db.query('SELECT * FROM canonical_activities')).rows).toEqual([])
+  })
+  it('rolls back a whole dataset window including its checkpoint when one canonical record is invalid',async () => {
+    const job = await claimSync()
+    await expect(commitWindow(job,[{ source_id:'good',data:activity },{ source_id:'invalid',data:{ ...activity,duration_seconds:-1 } }])).rejects.toThrow()
+    expect((await db.query('SELECT * FROM canonical_activities')).rows).toEqual([])
+    expect((await db.query('SELECT live_cursor,last_success_at FROM fitness_dataset_sync WHERE dataset = \'activities\'')).rows).toEqual([{ live_cursor:null,last_success_at:null }])
+    expect((await db.query('SELECT * FROM fitness_sync_windows')).rows).toEqual([])
+  })
+  it('retains failed historical checkpoints, rejects skipped windows, and safely replays committed windows',async () => {
+    const job = await claimSync(undefined,'reconcile')
+    await expect(commitWindow(job,[{ source_id:'invalid',data:{ ...activity,duration_seconds:-1 } }],'activities',true)).rejects.toThrow()
+    expect((await db.query("SELECT reconcile_cursor FROM fitness_dataset_sync WHERE dataset = 'activities'")).rows).toEqual([{ reconcile_cursor:null }])
+    await commitWindow(job,[],'activities',true)
+    await commitWindow(job,[],'activities',true)
+    await expect(commitWindow(job,[],'activities',true,2)).rejects.toThrow('cannot skip a window')
+    await commitWindow(job,[],'activities',true,1)
+    expect((await db.query('SELECT * FROM fitness_sync_windows')).rows).toHaveLength(2)
+  })
+  it('does not let historical pull replay overwrite a newer pushed correction',async () => {
+    await ingest('garmin','corrected',{ distance_meters:7000 })
+    const job = await claimSync(undefined,'reconcile')
+    await commitWindow(job,[{ source_id:'corrected',data:activity }],'activities',true)
+    expect((await db.query('SELECT distance_meters FROM canonical_activities')).rows).toEqual([{ distance_meters:7000 }])
+  })
+  it('fences expired owners, null ownership and changed Garmin identities before any canonical write',async () => {
+    const job = await claimSync()
+    await expect(commitWindow({ ...job,owner:null },[])).rejects.toThrow('ownership expired')
+    await db.query("UPDATE platform_connections SET garmin_user_id = 'replacement' WHERE user_id = $1",[uid])
+    await expect(commitWindow(job,[])).rejects.toThrow('routing changed')
+    const replacement = await claimSync('00000000-0000-0000-0000-000000000005')
+    expect(replacement.id).not.toBe(job.id)
+    await db.query("UPDATE fitness_sync_jobs SET expires_at = now() - interval '1 second' WHERE id = $1",[replacement.id])
+    await expect(commitWindow(replacement,[])).rejects.toThrow('ownership expired')
+    expect((await db.query('SELECT * FROM canonical_activities')).rows).toEqual([])
+  })
+  it('fences a same-identity reconnect without treating ordinary token refresh as a new connection',async () => {
+    const job = await claimSync()
+    await db.query('UPDATE platform_connections SET sync_generation = gen_random_uuid() WHERE user_id = $1',[uid])
+    await expect(commitWindow(job,[])).rejects.toThrow('routing changed')
+    const replacement = await claimSync('00000000-0000-0000-0000-000000000006')
+    expect(replacement.id).not.toBe(job.id)
+    await commitWindow(replacement,[])
+  })
+  it('stops automatic retries at the bound, excludes stale feeds, and keeps sync state private',async () => {
+    await db.query("INSERT INTO platform_connections(user_id,garmin_user_id) VALUES ($1,'active-feed')",[uid])
+    expect((await db.query('SELECT * FROM fitness_reconciliation_due(2)')).rows).toEqual([])
+    await db.exec("INSERT INTO garmin_webhook_deliveries(garmin_user_id,webhook_type,payload) VALUES ('active-feed','sleep','{}')")
+    expect((await db.query('SELECT * FROM fitness_reconciliation_due(2)')).rows).toEqual([{ user_id:uid }])
+    const job = await claimSync()
+    await db.exec("UPDATE fitness_sync_jobs SET started_at = now()-interval '1 hour',status = 'failed'; UPDATE fitness_dataset_sync SET pull_failures = 8,reconcile_failures = 8")
+    expect((await db.query('SELECT * FROM fitness_reconciliation_due(2)')).rows).toEqual([])
+    for (const role of ['anon','authenticated']) {
+      await db.exec(`SET ROLE ${role}`)
+      try {
+        await expect(db.query('SELECT * FROM fitness_sync_jobs')).rejects.toThrow('permission denied')
+        await expect(db.query('SELECT fitness_user_sync_status($1)',[uid])).rejects.toThrow('permission denied')
+        await expect(db.query('SELECT finish_fitness_sync($1,$2,true,false)',[job.id,job.owner])).rejects.toThrow('permission denied')
+      } finally { await db.exec('RESET ROLE') }
+    }
+  })
+  it('alerts on failed data types but excludes state belonging to a replaced connection generation',async () => {
+    await claimSync()
+    await db.exec("UPDATE fitness_dataset_sync SET pull_status = 'failed' WHERE dataset = 'activities'")
+    expect((await db.query('SELECT fitness_dataset_sync_health() AS value')).rows).toEqual([{ value:{ failed_syncs:1,paused_datasets:0 } }])
+    await db.exec('UPDATE platform_connections SET sync_generation = gen_random_uuid()')
+    expect((await db.query('SELECT fitness_dataset_sync_health() AS value')).rows).toEqual([{ value:{ failed_syncs:0,paused_datasets:0 } }])
+  })
   it('retires Strava without deleting accounts, goals or historical measurements and fences old writers',async () => {
     await db.exec('BEGIN')
     try {

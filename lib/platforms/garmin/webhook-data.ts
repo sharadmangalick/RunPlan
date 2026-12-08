@@ -190,6 +190,7 @@ export async function getWebhookHealthData(
   supabase: SupabaseClient,
   userId: string,
   days: number,
+  options:{ signal?:AbortSignal;processedOnly?:boolean;garminUserId?:string } = {},
 ): Promise<{
   sleep: SleepData[]
   dailySummaries: DailySummary[]
@@ -203,7 +204,8 @@ export async function getWebhookHealthData(
   const webhooks: Array<{ webhook_type: string; payload: StoredWebhookPayload; created_at: string }> = []
   const pageSize = 500
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase
+    if (offset >= 50000) throw new Error('Garmin webhook read exceeded its bounded page limit')
+    let query = supabase
       .from('garmin_webhook_deliveries')
       .select('webhook_type, payload, created_at')
       .eq('user_id', userId)
@@ -211,6 +213,10 @@ export async function getWebhookHealthData(
       .gte('created_at', since.toISOString())
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
+      .abortSignal(options.signal || AbortSignal.timeout(15000))
+    if (options.processedOnly) query = query.eq('processed',true).eq('processing_status','processed')
+    if (options.garminUserId) query = query.eq('garmin_user_id',options.garminUserId)
+    const { data,error } = await query
       .range(offset, offset + pageSize - 1)
 
     if (error) {
