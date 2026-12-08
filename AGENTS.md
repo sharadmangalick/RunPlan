@@ -123,6 +123,7 @@ This ensures future sessions always have accurate context. Small, incremental up
 - Server: `/lib/supabase-server.ts` | Client: `/lib/supabase-browser.ts` | API: `/lib/supabase.ts`
 - Table naming: snake_case, UUIDs for PKs, `created_at`/`updated_at` timestamps
 - Key tables: `user_profiles`, `platform_connections`, `training_configs`, `plan_history`, `apple_health_workouts`, `apple_health_daily_metrics`, `workout_feedback`, `canonical_activities`, `canonical_daily_metrics`
+- Connection status is constrained to `active`, `expired`, `error` or `deregistered`; Garmin deregistration must persist before its delivery is acknowledged.
 - Canonical source tables: `fitness_source_records` uniquely keys `(user_id, provider, kind, source_id)` and records field observation times; `fitness_data_state` versions cache inputs; `fitness_sync_coverage` records fully observed activity dates. Historical merged values are explicitly `legacy`, not invented provider provenance.
 - `plan_history` is the authoritative per-user/week snapshot with `input_version`; `generated_plans` is a compatibility cache. Canonical/config/connection changes invalidate it via revision triggers.
 - Apple raw tables are a durable outbox: corrections requeue automatically, `canonical_processed` becomes true only after ingestion, and failed uploads retain `canonical_error`/attempts/backoff. Garmin uses `processing_status` to distinguish processed, failed, pending and intentionally ignored epochs.
