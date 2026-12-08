@@ -4,14 +4,14 @@ import { acquireLease,releaseLease } from '@/lib/data/leases'
 import { localDate } from '@/lib/dates'
 import { sendEmail,type EmailPayload } from './provider'
 
-const emailTypes = ['weekly','first_week','welcome','signup_notification','nudge_connect_platform','nudge_set_goals','garmin_migration'] as const
+const emailTypes = ['weekly','first_week','welcome','signup_notification','nudge_connect_platform','nudge_set_goals','garmin_migration','scheduler_alert'] as const
 export type EmailType = typeof emailTypes[number]
-export interface DeliveryResult { status:'sent' | 'skipped' | 'busy'; messageId:string | null }
+export interface DeliveryResult { status:'sent' | 'skipped' | 'busy' | 'suppressed'; messageId:string | null }
 interface Delivery {
   id:string; delivery_key:string; platform:string; payload:unknown; first_attempt_at:string
 }
 interface PreparedEmail { userId:string; timeZone:string; platform:string; note?:string; payload:EmailPayload }
-interface PreparedMessage extends Omit<PreparedEmail,'timeZone'> { type:EmailType; timeZone?:string }
+interface PreparedMessage extends Omit<PreparedEmail,'timeZone'> { type:EmailType; timeZone?:string; incidentId?:string }
 export const PLAN_EMAIL_HISTORY_FILTER = 'message_type.is.null,message_type.in.(weekly,first_week)'
 const columns = 'id,delivery_key,platform,payload,first_attempt_at,status,message_type,provider_id'
 const isPlan = (type:EmailType) => type === 'weekly' || type === 'first_week'
@@ -101,9 +101,13 @@ async function processDelivery(db:SupabaseClient<Database>,input:PreparedMessage
     if (pending) {
       delivery = pending
     } else {
-      if (!('payload' in input) && input.type === 'weekly') return null
+      if (!('payload' in input) && (input.type === 'weekly' || input.type === 'scheduler_alert')) return null
       if ('platform' in input && input.platform === 'strava') throw new Error('Strava delivery is retired')
       let deliveryKey = `${input.type}:${input.userId}`
+      if (input.type === 'scheduler_alert') {
+        if (!('incidentId' in input) || !input.incidentId || !/^[0-9a-f-]{36}$/i.test(input.incidentId)) throw new Error('Scheduler alert requires an incident identifier')
+        deliveryKey += `:${input.incidentId}`
+      }
       if (input.type === 'weekly') {
         if (!('timeZone' in input) || !input.timeZone) throw new Error('Weekly delivery requires a time zone')
         deliveryKey = `weekly:${input.userId}:${localDate(new Date(),input.timeZone)}`
@@ -111,6 +115,7 @@ async function processDelivery(db:SupabaseClient<Database>,input:PreparedMessage
       const { data:existing,error:existingError } = await db.from('email_deliveries').select('status,provider_id').eq('delivery_key',deliveryKey).maybeSingle()
       if (existingError) throw new Error(`Failed to check email delivery: ${existingError.message}`)
       if (existing?.status === 'sent') return { status:'skipped',messageId:existing.provider_id }
+      if (existing?.status === 'suppressed') return { status:'suppressed',messageId:null }
       let historyQuery = db.from('email_history').select('id').eq('user_id',input.userId).eq('status','sent')
       if (input.type === 'weekly') {
         historyQuery = historyQuery.or(PLAN_EMAIL_HISTORY_FILTER).gte('sent_at',new Date(Date.now() - 23 * 3600000).toISOString())
@@ -123,7 +128,7 @@ async function processDelivery(db:SupabaseClient<Database>,input:PreparedMessage
       } else historyQuery = historyQuery.eq('message_type',input.type)
       const { data:history,error:historyError } = await historyQuery.limit(1)
       if (historyError) throw new Error(`Failed to check email history: ${historyError.message}`)
-      if (history?.length) return { status:'skipped',messageId:null }
+      if (history?.length && input.type !== 'scheduler_alert') return { status:'skipped',messageId:null }
       if (!('payload' in input)) return null
       const { data:created,error:createError } = await db.from('email_deliveries').insert({
         user_id:input.userId,delivery_key:deliveryKey,message_type:input.type,
@@ -145,6 +150,10 @@ async function processDelivery(db:SupabaseClient<Database>,input:PreparedMessage
       if (!profile || profile.email !== delivery.payload.to)
         throw new Error('Pending email recipient changed; operator review required')
     }
+    const { data:allowed,error:preflightError } = await db.rpc('prepare_fitness_email_send',{ p_delivery_id:delivery.id,p_owner:owner })
+    if (preflightError) throw new Error(`Failed to verify recipient suppression: ${preflightError.message}`)
+    if (allowed === false) return { status:'suppressed',messageId:null }
+    if (allowed !== true) throw new Error('Invalid recipient suppression decision; no message sent')
     const providerId = await sendEmail(delivery.payload,delivery.delivery_key)
     const { error:completeError } = await db.rpc('complete_fitness_email',{ p_delivery_id:delivery.id,p_owner:owner,p_provider_id:providerId })
     if (completeError) throw new Error(`Email accepted but receipt persistence failed; retry will reuse the same delivery key: ${completeError.message}`)

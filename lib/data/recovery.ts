@@ -4,6 +4,8 @@ import { getSourceHealth } from './source-health'
 import { acquireLease,releaseLease } from './leases'
 import { emailLeaseKey,isEmailType,isEmailPayload,resumeEmail } from '@/lib/emails/delivery'
 import { verifyEmailReceipt } from '@/lib/emails/provider'
+import { getSchedulerHealth } from './scheduler'
+import { getEmailTransportHealth } from '@/lib/emails/events'
 
 export async function requeueUpload(db:SupabaseClient<Database>,kind:string,id:string,actorId:string,reason:string) {
   const { error } = await db.rpc('requeue_fitness_upload',{ p_kind:kind,p_id:id,p_actor:actorId,p_reason:reason })
@@ -11,7 +13,7 @@ export async function requeueUpload(db:SupabaseClient<Database>,kind:string,id:s
 }
 
 export async function getRecoveryOperations(db:SupabaseClient<Database>) {
-  const [health,emails,garmin,workouts,daily,audit] = await Promise.all([
+  const [health,emails,garmin,workouts,daily,audit,scheduler,transport] = await Promise.all([
     getSourceHealth(db),
     db.from('email_deliveries').select('id,user_id,message_type,first_attempt_at,last_error').eq('status','pending').order('first_attempt_at').limit(50),
     db.from('garmin_webhook_deliveries').select('id,user_id,webhook_type,created_at,attempts,processing_status,quarantine_reason,error_message')
@@ -19,9 +21,10 @@ export async function getRecoveryOperations(db:SupabaseClient<Database>) {
     db.from('apple_health_workouts').select('id,user_id,synced_at,canonical_attempts,canonical_error').eq('canonical_processed',false).gt('canonical_attempts',0).order('synced_at',{ ascending:false }).limit(25),
     db.from('apple_health_daily_metrics').select('id,user_id,synced_at,canonical_attempts,canonical_error').eq('canonical_processed',false).gt('canonical_attempts',0).order('synced_at',{ ascending:false }).limit(25),
     db.from('fitness_recovery_audit').select('id,actor_id,action,target_id,reason,status,created_at').order('created_at',{ ascending:false }).limit(30),
+    getSchedulerHealth(db),getEmailTransportHealth(db),
   ])
   for (const result of [emails,garmin,workouts,daily,audit]) if (result.error) throw new Error(`Failed to load recovery operations: ${result.error.message}`)
-  return { checkedAt:new Date().toISOString(),health,emails:emails.data || [],uploads:[
+  return { checkedAt:new Date().toISOString(),health,scheduler,transport,emails:emails.data || [],uploads:[
     ...(garmin.data || []).map(row => ({ id:row.id,user_id:row.user_id,kind:'garmin',received_at:row.created_at,attempts:row.attempts,state:row.quarantine_reason || row.processing_status || 'unknown',error:row.error_message })),
     ...(workouts.data || []).map(row => ({ id:row.id,user_id:row.user_id,kind:'apple_workout',received_at:row.synced_at,attempts:row.canonical_attempts,state:'import_failed',error:row.canonical_error })),
     ...(daily.data || []).map(row => ({ id:row.id,user_id:row.user_id,kind:'apple_daily',received_at:row.synced_at,attempts:row.canonical_attempts,state:'import_failed',error:row.canonical_error })),
