@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { providerFetch, ProviderHttpError } from '../http'
 afterEach(() => { vi.unstubAllGlobals();vi.useRealTimers() })
 describe('bounded provider retries', () => {
+  it('retains only allowlisted Strava authorization details, not tokens or provider payloads',async () => {
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({ access_token:'private-token',errors:[{ resource:'AccessToken',field:'activity:read_permission',code:'missing' }] }),{ status:401 })))
+    await expect(providerFetch('Strava','https://example.com')).rejects.toMatchObject({ status:401,authorizationReason:'activity:read_permission:missing',message:'Strava API request failed (401)' })
+  })
   it('retries throttled reads only after Retry-After, then returns the successful response', async () => {
     vi.useFakeTimers()
     const fetch = vi.fn().mockResolvedValueOnce(new Response('throttled',{ status:429,headers:{ 'retry-after':'2' } })).mockResolvedValue(new Response('[]'))
