@@ -50,6 +50,13 @@ async function claim() {
 }
 const event = (id:string,type:string,date = '2026-12-08T10:00:00Z') => db.query('SELECT record_fitness_email_event($1,$2,$3,$4,$5)',[id,'receipt','runner@example.com',type,date])
 describe('scheduler and transport database invariants',() => {
+  it('monitors eight component/clock pairs with a deployment grace period for reconciliation only',async () => {
+    const read = async () => (await db.query<{ value:{ components:Array<{ component:string;overdue:boolean }> } }>('SELECT fitness_scheduler_health_v2() AS value')).rows[0].value.components
+    expect(await read()).toHaveLength(8)
+    expect((await read()).filter(row => !row.overdue).map(row => row.component)).toEqual(['reconciliation','reconciliation'])
+    await db.exec("UPDATE fitness_automation_config SET reconciliation_enabled_at = now() - interval '2 hours'")
+    expect((await read()).every(row => row.overdue)).toBe(true)
+  })
   it('provisions an independent clock with encrypted-store references, an explicit kill switch and mail-free diagnostics',async () => {
     await db.query('SELECT configure_fitness_automation($1,$2,false)',['test scheduler secret','whsec_test'])
     expect((await db.query('SELECT * FROM cron.job')).rows).toHaveLength(0)

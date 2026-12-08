@@ -98,7 +98,7 @@ async function performSync(db:SupabaseClient<Database>,job:SyncJob,deadline:numb
     console.error('Shared fitness sync failed',error instanceof Error ? error.message : 'Unknown sync failure')
     fatal = true;hadErrors = true
   }
-  const { data:finished,error } = await db.rpc('finish_fitness_sync',{ p_job_id:job.id,p_owner:job.owner,p_usable:usable,p_had_errors:hadErrors,p_fatal:fatal }).abortSignal(AbortSignal.timeout(10000))
+  const { data:finished,error } = await db.rpc('finish_fitness_sync',{ p_job_id:job.id,p_owner:job.owner,p_usable:usable,p_had_errors:hadErrors,p_fatal:fatal }).abortSignal(AbortSignal.timeout(10000)).single<SyncJob>()
   if (error) throw new Error(`Failed to finalize shared fitness sync: ${error.message}`)
   return finished
 }
