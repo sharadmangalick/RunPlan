@@ -23,7 +23,9 @@ export function verifyWebhookSignature(body:string,headers:Headers,secret:string
     || Math.abs(now / 1000 - Number(timestamp)) > 300 || !signatures || signatures.length > 4096)
     throw new InvalidEmailWebhook('Invalid webhook signature or timestamp')
   if (!/^whsec_[A-Za-z0-9+/]+=*$/.test(secret)) throw new Error('Invalid configured webhook signing secret')
-  const expected = createHmac('sha256',Buffer.from(secret.slice(6),'base64')).update(`${id}.${timestamp}.${body}`).digest()
+  const key = Buffer.from(secret.slice(6),'base64')
+  if (key.length < 16) throw new Error('Invalid configured webhook signing secret')
+  const expected = createHmac('sha256',key).update(`${id}.${timestamp}.${body}`).digest()
   const valid = signatures.split(' ').some(signature => {
     if (!/^v1,[A-Za-z0-9+/]{43}=$/.test(signature)) return false
     const supplied = Buffer.from(signature.slice(3),'base64')
@@ -49,7 +51,7 @@ export async function recordEmailWebhook(db:SupabaseClient<Database>,body:string
   if (sender.trim().toLowerCase() !== 'noreply@runplan.fun') return
   if (!('email_id' in data) || typeof data.email_id !== 'string' || !/^[\w-]{1,128}$/.test(data.email_id)
     || !('to' in data) || !Array.isArray(data.to) || data.to.length !== 1 || typeof data.to[0] !== 'string'
-    || !/^[^\s@<>]+@[^\s@<>]+$/.test(data.to[0])) throw new InvalidEmailWebhook('Invalid event receipt or recipient')
+    || data.to[0].length > 254 || !/^[^\s@<>]+@[^\s@<>]+$/.test(data.to[0])) throw new InvalidEmailWebhook('Invalid event receipt or recipient')
   const { error } = await db.rpc('record_fitness_email_event',{ p_event_id:id,p_provider_id:data.email_id,
     p_recipient:data.to[0],p_type:event.type,p_occurred_at:event.created_at })
   if (error) throw new Error(`Failed to persist email event: ${error.message}`)

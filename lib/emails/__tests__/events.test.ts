@@ -15,6 +15,7 @@ describe('signed minimal provider events',() => {
   it('rejects tampering and stale or future timestamps; accepts a valid rotation signature',() => {
     const b = body(),h = headers(b)
     expect(() => verifyWebhookSignature(b+' ',h,secret)).toThrow('signature')
+    expect(() => verifyWebhookSignature(b,h,'whsec_A===')).toThrow('configured webhook signing secret')
     expect(() => verifyWebhookSignature(b,headers(b,String(Math.floor(Date.now()/1000)-301)),secret)).toThrow('timestamp')
     expect(() => verifyWebhookSignature(b,headers(b,String(Math.floor(Date.now()/1000)+301)),secret)).toThrow('timestamp')
     h.set('svix-signature',`v2,ignored ${h.get('svix-signature')}`)
