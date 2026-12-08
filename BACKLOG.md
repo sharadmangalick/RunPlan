@@ -14,6 +14,8 @@ Password recovery: implemented sign-in recovery link, native Supabase reset emai
 
 The December Garmin investigation found that fractional cadence was rejected by integer database columns and ingestion errors were not propagated. The fix rounds integer-backed measurements, surfaces failed writes, preserves newer daily corrections, sorts health trends chronologically, and adds a visible recap cutoff.
 
+Resting HR follow-up: Garmin daily uploads included `restingHeartRateInBeatsPerMinute`, but normalization ignored it and labeled sample-derived substitutes as estimated. Push and daily-pull imports now preserve the reported value, a verified-owner repair restores recent processed history without changing observation times, and cached adaptation notices are invalidated. Missing-data guidance no longer assumes the device was not worn.
+
 The correctness rollout now adds transactional, correction-aware source imports and field provenance; real scheduled Garmin/Apple ingestion with durable retries; shared versioned weekly plans across email/web/mobile; UTC instants and zoned weeks/send eligibility; health-only reads with freshness/estimate metadata; and coverage-aware mileage baselines. SQL-backed regression tests cover replay, ordering, rollback and user isolation.
 
 Prioritize the remaining reliability work before iOS or speed-work expansion:

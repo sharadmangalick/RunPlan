@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { analyzeTrainingData } from '../analyzer'
+import { computeAdaptations } from '../adaptations'
+import { normalizeWebhookDeliveries } from '@/lib/platforms/garmin/webhook-data'
 import { buildHealthSnapshot, determineRecoveryStatus } from '../email/health-snapshot'
 import { calculateUpdatedBaseline, calculateWeeklyMileage } from '../mileage-calculator'
 import { isDataStale } from '../resync-emailer'
@@ -14,6 +16,23 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-07T16:
 afterEach(() => { vi.useRealTimers() })
 
 describe('honest health freshness', () => {
+  it('uses Garmin-reported daily resting HR for adaptation rather than marking it incomplete',() => {
+    const data = normalizeWebhookDeliveries([{ webhook_type:'daily_summary',created_at:'2026-12-07T15:00:00Z',payload:{ calendarDate:'2026-12-07',restingHeartRateInBeatsPerMinute:52 } }])
+    const analysis = analyzeTrainingData(data)
+    expect(analysis.resting_hr).toMatchObject({ available:true,freshness:'fresh',current:52 })
+    const adaptations = computeAdaptations(analysis,data,'build',null,null)
+    expect(adaptations.rulesSkipped).not.toContain('rule_1_rhr_elevated')
+    expect(adaptations.insights.find(row=>row.source === 'data_quality_notice')?.message).not.toContain('resting HR')
+  })
+  it('describes unavailable imports without claiming that the user did not wear their device',() => {
+    const data = empty()
+    data.heartRate = [{ date:'2026-12-07',resting_hr:60,resting_hr_estimated:true }]
+    const adaptations = computeAdaptations(analyzeTrainingData(data),data,'build',null,null)
+    const notice = adaptations.insights.find(row=>row.source === 'data_quality_notice')?.message
+    expect(adaptations.rulesSkipped).toContain('rule_1_rhr_elevated')
+    expect(notice).toContain('RunPlan cannot verify recent health data')
+    expect(notice).not.toContain('Wear your device')
+  })
   it('does not count estimated-only heart rate or future workouts as evidence of a current feed',() => {
     const data = empty()
     data.heartRate = [{ date:'2026-12-07',resting_hr:60,resting_hr_estimated:true }]

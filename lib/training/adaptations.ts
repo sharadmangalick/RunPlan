@@ -590,7 +590,7 @@ export function computeAdaptations(
     if (!analysis.sleep.available) missing.push('sleep')
     if (!analysis.vo2max.available) missing.push('VO2 max')
     if (missing.length > 0) {
-      message = `${healthSkipped.length} adaptation ${ruleWord} skipped due to incomplete health data (${missing.join(', ')}). Wear your device consistently — including overnight — and let it sync for full personalization.`
+      message = `${healthSkipped.length} adaptation ${ruleWord} skipped because RunPlan cannot verify recent health data (${missing.join(', ')}). Your device may have recorded it; check the data freshness and sync status. Unavailable or estimated measurements are not used for recovery adjustments.`
     }
     if (message) {
       result.insights.push({

@@ -10,7 +10,7 @@ import { RACE_DISTANCES, PHASE_MULTIPLIERS, INTENSITY_MULTIPLIERS } from './cons
 import { localDate, planWeekStart, DEFAULT_TIME_ZONE } from '@/lib/dates'
 import { describeDataFreshness,getUserSourceStatus,getUserSyncStatus } from '@/lib/data/freshness'
 
-const PLAN_VERSION = 'canonical-v4'
+const PLAN_VERSION = 'canonical-v5'
 export class MissingTrainingConfigError extends Error {}
 
 async function revision(supabase: SupabaseClient, userId: string): Promise<number> {
