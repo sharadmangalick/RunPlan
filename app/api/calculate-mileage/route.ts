@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient, createServerClient } from '@/lib/supabase-server'
-import { syncUserFitnessData } from '@/lib/data/sync'
+import { syncUserFitnessData,FitnessSyncBusyError } from '@/lib/data/sync'
 import { getCanonicalData } from '@/lib/data'
 import { calculateWeeklyMileage } from '@/lib/training/mileage-calculator'
 import { DEFAULT_TIME_ZONE } from '@/lib/dates'
@@ -20,6 +20,8 @@ export async function GET() {
     return NextResponse.json({ mileage:summary.weeksAnalyzed ? summary.calculatedMileage : null,confidence:summary.confidence,weeksAnalyzed:summary.weeksAnalyzed,totalRunCount:summary.totalRunCount })
   } catch (failure) {
     console.error('Mileage calculation failed',failure)
-    return NextResponse.json({ mileage:null,confidence:null,error:'Fitness sync or mileage calculation failed' },{ status:500 })
+    return NextResponse.json({ mileage:null,confidence:null,error:failure instanceof FitnessSyncBusyError ? failure.message : 'Fitness sync or mileage calculation failed' },{
+      status:failure instanceof FitnessSyncBusyError ? 503 : 500,...(failure instanceof FitnessSyncBusyError ? { headers:{ 'Retry-After':'5' } } : {}),
+    })
   }
 }

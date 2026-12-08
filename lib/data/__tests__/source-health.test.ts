@@ -1,9 +1,15 @@
 import { describe,expect,it } from 'vitest'
-import { summarizeSourceHealth, type SourceHealth } from '../source-health'
+import { summarizeSourceHealth,getSourceHealth,type SourceHealth } from '../source-health'
+import { createClient } from '@supabase/supabase-js'
 
 const now = new Date('2026-12-08T02:00:00Z')
 const source:SourceHealth = { user_id:'runner',provider:'garmin',monitoring_enabled:true,connected_at:'2026-12-01T00:00:00Z',last_delivery_at:'2026-12-08T01:00:00Z',last_ingested_at:'2026-12-08T01:01:00Z',last_activity_at:'2026-11-01T00:00:00Z',latest_daily_date:'2026-12-07',pending:0,overdue:0,quarantined:0 }
 describe('source health',() => {
+  it('alerts on dataset pull/repair failures even when delivery and ingestion queues are healthy',async () => {
+    const fetch = async (input:RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith('fitness_dataset_sync_health')
+      ? { failed_syncs:1,paused_datasets:1 } : { sources:[],apple:{ overdue:0,quarantined:0 },unmatched_quarantined:0 }))
+    expect((await getSourceHealth(createClient('https://example.supabase.co','test',{ global:{ fetch } }))).summary).toMatchObject({ healthy:false,failed_syncs:1,paused_datasets:1 })
+  })
   it('does not monitor retired Strava feeds, including historical successful snapshots',() => {
     const strava = { ...source,provider:'strava',last_delivery_at:null,last_ingested_at:null,last_sync_success_at:'2026-12-08T01:00:00Z',last_activity_at:null }
     expect(summarizeSourceHealth({ sources:[strava],apple:{ overdue:0,quarantined:0 },unmatched_quarantined:0 },now)).toMatchObject({ healthy:true,stale_sources:0,failed_syncs:0 })

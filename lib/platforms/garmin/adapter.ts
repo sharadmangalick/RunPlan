@@ -31,6 +31,7 @@ import {
 import {
   GarminOAuthClient,
   refreshAccessToken,
+  type GarminUploadWindow,
 } from './oauth-client'
 
 export class GarminAdapter implements FitnessPlatform {
@@ -180,6 +181,15 @@ export class GarminAdapter implements FitnessPlatform {
   }
 
   // ── Data fetching ────────────────────────────────────────────────────────
+
+  async getDataset(tokens:GarminOAuthTokens,dataset:'activities' | 'sleep' | 'daily',window:GarminUploadWindow,signal:AbortSignal):Promise<AllPlatformData> {
+    await this.ensureAuthenticated(tokens)
+    const data:AllPlatformData = { activities:[],sleep:[],heartRate:[],dailySummaries:[] }
+    if (dataset === 'activities') data.activities = (await this.oauthClient!.getActivities(1,window,signal)).map(raw => this.normalizeActivity(raw))
+    else if (dataset === 'sleep') data.sleep = (await this.oauthClient!.getSleepData(1,window,signal)).map(({ date,data }) => this.normalizeSleep(date,data)).filter((item):item is SleepData => item !== null)
+    else data.dailySummaries = (await this.oauthClient!.getDailySummaries(1,window,signal)).map(({ date,data }) => this.normalizeDailySummary(date,data))
+    return data
+  }
 
   async getActivities(tokens: PlatformTokens, days: number): Promise<Activity[]> {
     await this.ensureAuthenticated(tokens)

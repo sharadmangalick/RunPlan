@@ -35,7 +35,7 @@ beforeAll(async () => {
       INSERT INTO test_http_calls SELECT request.uri,(SELECT jsonb_object_agg(field,value) FROM unnest(request.headers));
       RETURN QUERY SELECT 200;
     END $$;`)
-  for (const name of ['20261208160000_automation_status.sql','20261208170000_private_scheduler_requests.sql'])
+  for (const name of ['20261208160000_automation_status.sql','20261208170000_private_scheduler_requests.sql','20261208190000_reconciliation_scheduler.sql'])
     await db.exec(readFileSync(new URL(`../../../supabase/migrations/${name}`,import.meta.url),'utf8').split('\n').filter(line => !line.startsWith('CREATE EXTENSION')).join('\n'))
 },30000)
 beforeEach(async () => {
@@ -55,13 +55,15 @@ describe('scheduler and transport database invariants',() => {
     expect((await db.query('SELECT * FROM cron.job')).rows).toHaveLength(0)
     await db.query('SELECT configure_fitness_automation(null,null,true)')
     await db.query('SELECT configure_fitness_automation(null,null,true)')
-    expect((await db.query('SELECT * FROM cron.job')).rows).toHaveLength(4)
+    expect((await db.query('SELECT * FROM cron.job')).rows).toHaveLength(5)
     await db.query("SELECT invoke_fitness_job('ingestion')")
     const requests = (await db.query<{ url:string; headers:Record<string,string> }>('SELECT url,headers FROM test_http_calls')).rows
     expect(requests).toEqual([{ url:'https://www.runplan.fun/api/cron/process-garmin-webhooks',headers:{ Authorization:'Bearer test scheduler secret','X-Fitness-Scheduler':'supabase' } }])
+    await db.query("SELECT invoke_fitness_job('reconciliation')")
+    expect((await db.query('SELECT url FROM test_http_calls ORDER BY url')).rows).toContainEqual({ url:'https://www.runplan.fun/api/cron/reconcile-fitness' })
     await db.query('SELECT configure_fitness_automation(null,null,false)')
     await db.query("SELECT invoke_fitness_job('weekly_email')")
-    expect((await db.query('SELECT * FROM test_http_calls')).rows).toHaveLength(1)
+    expect((await db.query('SELECT * FROM test_http_calls')).rows).toHaveLength(2)
     expect((await db.query('SELECT * FROM net.http_request_queue')).rows).toHaveLength(0)
     expect((await db.query('SELECT * FROM cron.job')).rows).toHaveLength(0)
   })

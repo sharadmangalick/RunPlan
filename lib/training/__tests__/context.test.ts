@@ -32,6 +32,7 @@ describe('shared versioned weekly plan', () => {
       const table = url.pathname.split('/').pop()
       let data: unknown = []
       if (table === 'fitness_user_source_status') return new Response(JSON.stringify({ last_delivery_at:null,last_ingested_at:null,pending,overdue:0,quarantined:0,reconnect_required:false }),{ status:200 })
+      if (table === 'fitness_user_sync_status') return new Response(JSON.stringify({ job:null,datasets:[] }),{ status:200 })
       if (init?.method === 'POST' && table === 'plan_history') {
         const row = JSON.parse(String(init.body))
         history.set(row.week_start_date,row); writes++

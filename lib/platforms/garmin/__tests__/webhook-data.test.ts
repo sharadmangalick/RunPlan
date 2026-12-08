@@ -12,6 +12,7 @@ function makeStubSupabase(rows: Array<{ webhook_type: string; payload: unknown; 
     in() { return this },
     gte() { return this },
     order() { return this },
+    abortSignal() { return this },
     range(start: number, end: number) { return Promise.resolve({ data: this._rows.slice(start, end + 1), error: null }) },
   }
   return {

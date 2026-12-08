@@ -534,17 +534,20 @@ export type Database = {
           enabled: boolean
           enabled_at: string | null
           id: boolean
+          reconciliation_enabled_at: string
         }
         ComputedFields: never
         Insert: {
           enabled?: boolean
           enabled_at?: string | null
           id?: boolean
+          reconciliation_enabled_at?: string
         }
         Update: {
           enabled?: boolean
           enabled_at?: string | null
           id?: boolean
+          reconciliation_enabled_at?: string
         }
         Relationships: []
       }
@@ -563,6 +566,70 @@ export type Database = {
         Update: {
           revision?: number
           updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      fitness_dataset_sync: {
+        Row: {
+          connection_generation: string
+          connection_id: string
+          dataset: string
+          garmin_user_id: string
+          last_attempt_at: string | null
+          last_reconciled_at: string | null
+          last_success_at: string | null
+          live_cursor: string | null
+          next_pull_at: string
+          next_reconcile_at: string
+          pull_error: string | null
+          pull_failures: number
+          pull_status: string
+          reconcile_cursor: string | null
+          reconcile_error: string | null
+          reconcile_failures: number
+          reconcile_status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          connection_generation: string
+          connection_id: string
+          dataset: string
+          garmin_user_id: string
+          last_attempt_at?: string | null
+          last_reconciled_at?: string | null
+          last_success_at?: string | null
+          live_cursor?: string | null
+          next_pull_at?: string
+          next_reconcile_at?: string
+          pull_error?: string | null
+          pull_failures?: number
+          pull_status?: string
+          reconcile_cursor?: string | null
+          reconcile_error?: string | null
+          reconcile_failures?: number
+          reconcile_status?: string
+          user_id: string
+        }
+        Update: {
+          connection_generation?: string
+          connection_id?: string
+          dataset?: string
+          garmin_user_id?: string
+          last_attempt_at?: string | null
+          last_reconciled_at?: string | null
+          last_success_at?: string | null
+          live_cursor?: string | null
+          next_pull_at?: string
+          next_reconcile_at?: string
+          pull_error?: string | null
+          pull_failures?: number
+          pull_status?: string
+          reconcile_cursor?: string | null
+          reconcile_error?: string | null
+          reconcile_failures?: number
+          reconcile_status?: string
           user_id?: string
         }
         Relationships: []
@@ -733,6 +800,94 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      fitness_sync_jobs: {
+        Row: {
+          completed_at: string | null
+          connection_generation: string
+          connection_id: string
+          expires_at: string
+          garmin_user_id: string
+          id: string
+          mode: string
+          owner: string
+          started_at: string
+          status: string
+          usable: boolean
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          connection_generation: string
+          connection_id: string
+          expires_at?: string
+          garmin_user_id: string
+          id?: string
+          mode: string
+          owner: string
+          started_at?: string
+          status?: string
+          usable?: boolean
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          connection_generation?: string
+          connection_id?: string
+          expires_at?: string
+          garmin_user_id?: string
+          id?: string
+          mode?: string
+          owner?: string
+          started_at?: string
+          status?: string
+          usable?: boolean
+          user_id?: string
+        }
+        Relationships: []
+      }
+      fitness_sync_windows: {
+        Row: {
+          dataset: string
+          error_code: string | null
+          job_id: string
+          phase: string
+          records_imported: number
+          status: string
+          window_end: string
+          window_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          dataset: string
+          error_code?: string | null
+          job_id: string
+          phase: string
+          records_imported?: number
+          status: string
+          window_end: string
+          window_start: string
+        }
+        Update: {
+          dataset?: string
+          error_code?: string | null
+          job_id?: string
+          phase?: string
+          records_imported?: number
+          status?: string
+          window_end?: string
+          window_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fitness_sync_windows_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "fitness_sync_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       garmin_webhook_deliveries: {
         Row: {
@@ -972,6 +1127,7 @@ export type Database = {
           iv: string
           platform: string
           status: string | null
+          sync_generation: string
           tokens_encrypted: string
           updated_at: string | null
           user_id: string
@@ -985,6 +1141,7 @@ export type Database = {
           iv: string
           platform: string
           status?: string | null
+          sync_generation?: string
           tokens_encrypted: string
           updated_at?: string | null
           user_id: string
@@ -997,6 +1154,7 @@ export type Database = {
           iv?: string
           platform?: string
           status?: string | null
+          sync_generation?: string
           tokens_encrypted?: string
           updated_at?: string | null
           user_id?: string
@@ -1218,10 +1376,68 @@ export type Database = {
         Args: { p_key: string; p_owner: string; p_seconds?: number }
         Returns: boolean
       }
+      assert_fitness_sync_owner: {
+        Args: { p_job_id: string; p_owner: string }
+        Returns: {
+          completed_at: string | null
+          connection_generation: string
+          connection_id: string
+          expires_at: string
+          garmin_user_id: string
+          id: string
+          mode: string
+          owner: string
+          started_at: string
+          status: string
+          usable: boolean
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "fitness_sync_jobs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      claim_fitness_sync: {
+        Args: { p_mode: string; p_owner: string; p_user_id: string }
+        Returns: {
+          completed_at: string | null
+          connection_generation: string
+          connection_id: string
+          expires_at: string
+          garmin_user_id: string
+          id: string
+          mode: string
+          owner: string
+          started_at: string
+          status: string
+          usable: boolean
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "fitness_sync_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       classify_garmin_backlog: { Args: { p_limit?: number }; Returns: Json }
       classify_garmin_backlog_records: {
         Args: { p_limit?: number }
         Returns: Json
+      }
+      commit_fitness_sync_window: {
+        Args: {
+          p_dataset: string
+          p_end: string
+          p_job_id: string
+          p_owner: string
+          p_phase: string
+          p_records: Json
+          p_start: string
+        }
+        Returns: undefined
       }
       complete_fitness_email: {
         Args: { p_delivery_id: string; p_owner: string; p_provider_id: string }
@@ -1236,7 +1452,54 @@ export type Database = {
         Returns: undefined
       }
       email_event_priority: { Args: { p_type: string }; Returns: number }
+      fail_fitness_sync_window: {
+        Args: {
+          p_dataset: string
+          p_end: string
+          p_error: string
+          p_job_id: string
+          p_owner: string
+          p_phase: string
+          p_recent_push: boolean
+          p_retry_seconds?: number
+          p_start: string
+        }
+        Returns: undefined
+      }
+      finish_fitness_sync: {
+        Args: {
+          p_fatal?: boolean
+          p_had_errors: boolean
+          p_job_id: string
+          p_owner: string
+          p_usable: boolean
+        }
+        Returns: {
+          completed_at: string | null
+          connection_generation: string
+          connection_id: string
+          expires_at: string
+          garmin_user_id: string
+          id: string
+          mode: string
+          owner: string
+          started_at: string
+          status: string
+          usable: boolean
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "fitness_sync_jobs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       fitness_automation_status: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      fitness_dataset_sync_health: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
@@ -1252,7 +1515,17 @@ export type Database = {
         Args: { field: string; provider: string }
         Returns: number
       }
+      fitness_reconciliation_due: {
+        Args: { p_limit?: number }
+        Returns: {
+          user_id: string
+        }[]
+      }
       fitness_scheduler_health: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      fitness_scheduler_health_v2: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
@@ -1261,6 +1534,7 @@ export type Database = {
         Returns: string
       }
       fitness_user_source_status: { Args: { p_user_id: string }; Returns: Json }
+      fitness_user_sync_status: { Args: { p_user_id: string }; Returns: Json }
       fitness_webhook_signing_secret: {
         Args: Record<PropertyKey, never>
         Returns: string

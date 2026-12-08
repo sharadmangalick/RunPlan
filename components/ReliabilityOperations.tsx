@@ -58,6 +58,12 @@ export default function ReliabilityOperations() {
         <p>{source.provider} / {source.user_id}</p><p>Received: {source.last_delivery_at || 'Not recorded'}; processed: {source.last_ingested_at || 'Not recorded'}</p>
         <p>Waiting: {source.pending}; overdue: {source.overdue}; quarantined: {source.quarantined}</p>
       </div>)}
+      <h3 className="font-semibold">Garmin pull checkpoints (latest 50 data types)</h3>
+      {(data.sync || []).map(row => <div key={`${row.user_id}:${row.dataset}`} className="border rounded-lg p-3 text-sm break-words">
+        <p>{row.user_id} / {row.dataset}: {row.pull_status}; last success: {row.last_success_at || 'Not recorded'}</p>
+        <p>Pull failures: {row.pull_failures}; reason: {row.pull_error || 'None'}; retry after: {row.next_pull_at}</p>
+        <p>Historical repair: {row.reconcile_status}; next upload window: {row.reconcile_cursor || 'Not started'}; failures: {row.reconcile_failures}; reason: {row.reconcile_error || 'None'}</p>
+      </div>)}
       <h3 className="font-semibold">Pending emails (oldest 50)</h3>
       {!data.emails.length && <p className="text-sm">No pending email deliveries.</p>}
       {data.emails.map(email => {
