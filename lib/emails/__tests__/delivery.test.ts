@@ -23,6 +23,7 @@ function harness() {
       const filter = params.get(key)
       if (!filter) return true
       if (filter.startsWith('eq.')) return String(value) === filter.slice(3)
+      if (filter.startsWith('neq.')) return String(value) !== filter.slice(4)
       if (filter.startsWith('in.(')) return filter.slice(4,-1).split(',').includes(String(value))
       if (filter.startsWith('gte.')) return String(value) >= filter.slice(4)
       if (filter.startsWith('lt.')) return String(value) < filter.slice(3)
@@ -89,13 +90,18 @@ describe('shared email delivery',() => {
     await expect(resumeEmail(db,'user','welcome')).rejects.toThrow('verify recipient suppression')
     expect(provider).not.toHaveBeenCalled()
   })
-  it('deduplicates scheduler alerts per incident rather than suppressing every subsequent outage',async () => {
-    const { db,requests } = harness()
+  it('never prepares or retries retired scheduler alerts, while preserving normal emails',async () => {
+    const { db,requests,seed,state } = harness()
     const alert = { ...input,type:'scheduler_alert' as const,incidentId:'00000000-0000-0000-0000-000000000001' }
-    await deliverEmail(db,alert);await deliverEmail(db,alert)
-    await deliverEmail(db,{ ...alert,incidentId:'00000000-0000-0000-0000-000000000002' })
-    expect(requests).toHaveLength(2)
-    expect(requests[0].key).not.toBe(requests[1].key)
+    expect(await deliverEmail(db,alert)).toMatchObject({ status:'skipped' })
+    expect(state.deliveries.size).toBe(0)
+    seed('scheduler_alert')
+    expect(await resumeEmail(db,'user','scheduler_alert')).toMatchObject({ status:'skipped' })
+    seed('scheduler_alert',{ delivery_key:'old-alert',first_attempt_at:'2026-01-01T00:00:00Z' })
+    seed('welcome')
+    expect(await recoverPendingEmails(db)).toMatchObject({ sent:1,failed:0,deferred:0 })
+    expect(requests).toHaveLength(1)
+    expect(requests[0].key).toBe('welcome:user')
   })
   it('never retries a different pending delivery when an operator action targets an outdated claim',async () => {
     const { db,seed,provider } = harness()

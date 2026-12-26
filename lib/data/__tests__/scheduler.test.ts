@@ -41,11 +41,10 @@ describe('persisted scheduler supervision',() => {
     await expect(trackScheduledRun(new NextRequest('https://example.test',{ headers:{ authorization:'Bearer test' } }),db,'ingestion',async () => { throw Error('worker failed') })).rejects.toThrow('worker failed')
     expect(updates).toEqual([expect.objectContaining({ status:'failed' })])
   })
-  it('uses the durable incident ID for an independent alert, and stops alerting after recovery',async () => {
+  it('keeps durable incidents visible without sending watchdog email, including after recovery',async () => {
     const unhealthy = harness(true)
     expect(await checkSchedulerWatchdog(unhealthy.db)).toMatchObject({ overdue_components:4,incident_open:true })
-    expect(deliver).toHaveBeenCalledWith(unhealthy.db,expect.objectContaining({ type:'scheduler_alert',incidentId:'00000000-0000-0000-0000-000000000001' }))
-    deliver.mockClear()
+    expect(unhealthy.incidentOpen).toBe(true)
     expect(await checkSchedulerWatchdog(harness().db)).toMatchObject({ overdue_components:0,incident_open:false })
     expect(deliver).not.toHaveBeenCalled()
   })
