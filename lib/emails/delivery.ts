@@ -46,8 +46,8 @@ export function resumeEmail(db:SupabaseClient<Database>,userId:string,type:Email
 export async function recoverPendingEmails(db:SupabaseClient<Database>,userId?:string) {
   const results = { sent:0,skipped:0,failed:0,deferred:0,errors:[] as string[] }
   const cutoff = new Date(Date.now() - 23 * 3600000).toISOString()
-  let expiredQuery = db.from('email_deliveries').select('id',{ head:true,count:'exact' }).eq('status','pending').lt('first_attempt_at',cutoff)
-  let pendingQuery = db.from('email_deliveries').select('user_id,message_type',{ count:'exact' }).eq('status','pending').gte('first_attempt_at',cutoff)
+  let expiredQuery = db.from('email_deliveries').select('id',{ head:true,count:'exact' }).eq('status','pending').neq('message_type','scheduler_alert').lt('first_attempt_at',cutoff)
+  let pendingQuery = db.from('email_deliveries').select('user_id,message_type',{ count:'exact' }).eq('status','pending').neq('message_type','scheduler_alert').gte('first_attempt_at',cutoff)
     .order('first_attempt_at').limit(10)
   if (userId) { expiredQuery = expiredQuery.eq('user_id',userId);pendingQuery = pendingQuery.eq('user_id',userId) }
   const [expired,pending] = await Promise.all([expiredQuery,pendingQuery])
@@ -86,6 +86,8 @@ export async function recoverPendingEmails(db:SupabaseClient<Database>,userId?:s
 }
 
 async function processDelivery(db:SupabaseClient<Database>,input:PreparedMessage | { userId:string; type:EmailType; expectedDeliveryId?:string }):Promise<DeliveryResult | null> {
+  // Retain the historical type, but never send or recover retired watchdog mail.
+  if (input.type === 'scheduler_alert') return { status:'skipped',messageId:null }
   const key = emailLeaseKey(input.userId,input.type)
   const owner = await acquireLease(db,key)
   if (!owner) return { status:'busy',messageId:null }
@@ -101,13 +103,9 @@ async function processDelivery(db:SupabaseClient<Database>,input:PreparedMessage
     if (pending) {
       delivery = pending
     } else {
-      if (!('payload' in input) && (input.type === 'weekly' || input.type === 'scheduler_alert')) return null
+      if (!('payload' in input) && input.type === 'weekly') return null
       if ('platform' in input && input.platform === 'strava') throw new Error('Strava delivery is retired')
       let deliveryKey = `${input.type}:${input.userId}`
-      if (input.type === 'scheduler_alert') {
-        if (!('incidentId' in input) || !input.incidentId || !/^[0-9a-f-]{36}$/i.test(input.incidentId)) throw new Error('Scheduler alert requires an incident identifier')
-        deliveryKey += `:${input.incidentId}`
-      }
       if (input.type === 'weekly') {
         if (!('timeZone' in input) || !input.timeZone) throw new Error('Weekly delivery requires a time zone')
         deliveryKey = `weekly:${input.userId}:${localDate(new Date(),input.timeZone)}`
@@ -128,7 +126,7 @@ async function processDelivery(db:SupabaseClient<Database>,input:PreparedMessage
       } else historyQuery = historyQuery.eq('message_type',input.type)
       const { data:history,error:historyError } = await historyQuery.limit(1)
       if (historyError) throw new Error(`Failed to check email history: ${historyError.message}`)
-      if (history?.length && input.type !== 'scheduler_alert') return { status:'skipped',messageId:null }
+      if (history?.length) return { status:'skipped',messageId:null }
       if (!('payload' in input)) return null
       const { data:created,error:createError } = await db.from('email_deliveries').insert({
         user_id:input.userId,delivery_key:deliveryKey,message_type:input.type,

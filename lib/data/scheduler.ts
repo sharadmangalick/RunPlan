@@ -1,7 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { NextRequest,NextResponse } from 'next/server'
 import type { Database } from '@/lib/database.types'
-import { deliverEmail } from '@/lib/emails/delivery'
 
 type Component = 'ingestion' | 'weekly_email' | 'email_recovery' | 'reconciliation' | 'watchdog'
 export async function trackScheduledRun(request:NextRequest,db:SupabaseClient<Database>,component:Component,work:()=>Promise<NextResponse>) {
@@ -45,14 +44,5 @@ export async function checkSchedulerWatchdog(db:SupabaseClient<Database>) {
   const overdue = health.components.filter(component => component.overdue)
   const { data:incident,error } = await db.rpc('fitness_scheduler_incident',{ p_unhealthy:health.enabled && overdue.length > 0 })
   if (error) throw new Error(`Failed to persist scheduler incident: ${error.message}`)
-  if (incident) {
-    const { data:admin,error } = await db.from('user_profiles').select('id,email').eq('email','smangalick@gmail.com').single()
-    if (error) throw new Error(`Unable to identify scheduler alert recipient: ${error.message}`)
-    const result = await deliverEmail(db,{ userId:admin.id,type:'scheduler_alert',incidentId:incident,platform:'system',payload:{
-      from:'RunPlan <noreply@runplan.fun>',to:admin.email,subject:'RunPlan scheduler needs attention',
-      text:`No successful run in over 45 minutes for: ${overdue.map(item => `${item.source}/${item.component}`).join(', ')}.\n\nThe Supabase scheduler runs independently of GitHub. Review both clocks and the private reliability dashboard at https://www.runplan.fun/dashboard. This alert does not establish that any weekly email was delivered.`,
-    } })
-    if (result.status === 'busy' || result.status === 'suppressed') throw new Error(`Scheduler alert ${result.status}; operator attention required`)
-  }
   return { enabled:health.enabled,overdue_components:overdue.length,incident_open:!!incident }
 }
